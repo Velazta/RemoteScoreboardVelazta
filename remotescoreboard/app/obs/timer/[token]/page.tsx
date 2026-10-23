@@ -4,6 +4,7 @@ import React, { use, useEffect, useRef } from "react";
 import { useTimerStore } from "@/store/useTimerStore";
 import { useTimerRealtime } from "@/hooks/useTimerRealtime";
 import AnimatedScore from "@/components/dashboard/AnimatedScore";
+import { getTextFillStyle, getDropShadowFilter } from "@/lib/textStyleHelper";
 
 const CANVAS_H = 1080;
 
@@ -70,14 +71,18 @@ export default function ObsTimerPage({ params }: ObsTimerPageProps) {
       `}} />
       <main className="w-screen h-screen overflow-hidden flex items-center justify-center bg-transparent relative">
         <div
-          className="font-bold tracking-widest drop-shadow-[0_0_20px_rgba(6,182,212,0.8)] leading-none select-none"
+          className="font-bold tracking-widest leading-none select-none"
           style={{ 
             fontSize: timerFontSize,
             fontFamily: timer.fontFamily || "Montserrat",
-            color: timer.color || "#06b6d4"
+            filter: getDropShadowFilter(timer.color || "#06b6d4"),
           }}
         >
-          <AnimatedScore value={formatTime(timer.remainingSeconds)} align="center" />
+          <AnimatedScore
+            value={formatTime(timer.remainingSeconds)}
+            align="center"
+            style={getTextFillStyle(timer.color || "#06b6d4")}
+          />
         </div>
       </main>
     </>

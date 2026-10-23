@@ -59,7 +59,26 @@ export function useScoreboardRealtime(obsToken: string) {
       try {
         const data = await getMatchByObsToken(obsToken);
         if (data && isMountedRef.current) {
-          hydrateFromDatabase({ obsToken, ...data });
+          // Merge custom elements: do not downgrade rich in-memory gradient styling if DB returned fallback hex
+          const currentCustom = useScoreboardStore.getState().customElements;
+          const mergedCustom = (data.customElements || []).map((dbEl) => {
+            const currentEl = currentCustom.find((c) => c.id === dbEl.id);
+            if (
+              currentEl &&
+              currentEl.color &&
+              currentEl.color.startsWith("{") &&
+              (!dbEl.color || !dbEl.color.startsWith("{"))
+            ) {
+              return { ...dbEl, color: currentEl.color };
+            }
+            return dbEl;
+          });
+
+          hydrateFromDatabase({
+            obsToken,
+            ...data,
+            customElements: mergedCustom,
+          });
         }
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : String(err);
@@ -121,6 +140,15 @@ export function useScoreboardRealtime(obsToken: string) {
           }
         }
       )
+      .on(
+        "broadcast",
+        { event: "custom-elements" },
+        ({ payload }) => {
+          if (Array.isArray(payload) && isMountedRef.current) {
+            useScoreboardStore.getState().setCustomElements(payload);
+          }
+        }
+      )
       .subscribe((status, err) => {
         if (status === "SUBSCRIBED") {
           console.log(`[Realtime] ✅ Subscribed to obs-${obsToken}`);
@@ -128,6 +156,11 @@ export function useScoreboardRealtime(obsToken: string) {
           channel.send({
             type: "broadcast",
             event: "request-visibility",
+          });
+          // Request current custom elements from dashboard
+          channel.send({
+            type: "broadcast",
+            event: "request-custom-elements",
           });
         }
         if (status === "CHANNEL_ERROR") {

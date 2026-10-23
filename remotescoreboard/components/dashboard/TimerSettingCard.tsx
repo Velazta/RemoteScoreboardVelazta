@@ -6,6 +6,8 @@ import { useTimerStore } from "@/store/useTimerStore";
 import { useScoreboardStore } from "@/store/useScoreboardStore";
 import AnimatedScore from "./AnimatedScore";
 import { FontPicker } from "./FontPicker";
+import { TextStyleButton } from "./TextStyleButton";
+import { getTextFillStyle, getDropShadowFilter } from "@/lib/textStyleHelper";
 
 interface TimerSettingCardProps {
   onRemove?: () => void;
@@ -167,10 +169,10 @@ export default function TimerSettingCard({ onRemove }: TimerSettingCardProps) {
         <div className="flex flex-col items-center justify-center p-6 bg-[#141414] rounded-[12px] border border-white/10 space-y-4">
           
           <div 
-            className="text-5xl sm:text-6xl font-bold tracking-widest drop-shadow-[0_0_15px_rgba(6,182,212,0.6)] cursor-text hover:opacity-80 transition-opacity"
+            className="text-5xl sm:text-6xl font-bold tracking-widest cursor-text hover:opacity-80 transition-opacity"
             style={{ 
               fontFamily: timer.fontFamily || "Montserrat",
-              color: timer.color || "#06b6d4" 
+              filter: getDropShadowFilter(timer.color || "#06b6d4"),
             }}
             onClick={!isEditing ? startEditing : undefined}
           >
@@ -186,7 +188,11 @@ export default function TimerSettingCard({ onRemove }: TimerSettingCardProps) {
                 className="bg-transparent border-b-2 border-cyan-400 text-center w-48 focus:outline-none"
               />
             ) : (
-              <AnimatedScore value={formatTime(timer.remainingSeconds)} align="center" />
+              <AnimatedScore
+                value={formatTime(timer.remainingSeconds)}
+                align="center"
+                style={getTextFillStyle(timer.color || "#06b6d4")}
+              />
             )}
           </div>
 
@@ -233,20 +239,12 @@ export default function TimerSettingCard({ onRemove }: TimerSettingCardProps) {
               layoutId="timer"
             />
           </div>
-          <div className="space-y-2">
-            <div className="flex items-center justify-between text-xs font-semibold tracking-wider text-white">
-              <div className="flex items-center gap-1.5"><Palette className="w-3.5 h-3.5 text-cyan-400"/> TEXT COLOR</div>
-            </div>
-            <div className="flex items-center gap-3 bg-[#141414] border border-white/10 rounded-lg p-2.5">
-              <input
-                type="color"
-                value={timer.color || "#06b6d4"}
-                onChange={(e) => updateTimer({ color: e.target.value })}
-                className="w-8 h-8 rounded cursor-pointer bg-transparent border-none p-0"
-              />
-              <span className="font-mono text-xs text-zinc-300 uppercase">{timer.color || "#06b6d4"}</span>
-            </div>
-          </div>
+          <TextStyleButton
+            label="TIMER COLOR & EFFECTS"
+            value={timer.color || "#06b6d4"}
+            onChange={(newStyle) => updateTimer({ color: newStyle })}
+            previewFontFamily={timer.fontFamily || "Montserrat"}
+          />
         </div>
 
         {/* AUDIO VOLUME SLIDER */}

@@ -3,10 +3,40 @@
 import { useEffect, useRef } from "react";
 import { useScoreboardStore } from "@/store/useScoreboardStore";
 import { updateTeam, updateLayout, updateElement, updateMatchStatus } from "@/lib/supabase/dbUpdates";
+import { createClient } from "@/lib/supabase/client";
 import { ElementKey } from "@/types/database";
 
 export function useAutoSave() {
-  const { team1, team2, layout, elements, customElements, isElementsVisible, setSavingStatus, setCustomElements, matchId } = useScoreboardStore();
+  const { team1, team2, layout, elements, customElements, isElementsVisible, setSavingStatus, setCustomElements, matchId, obsToken } = useScoreboardStore();
+  const channelRef = useRef<ReturnType<ReturnType<typeof createClient>["channel"]> | null>(null);
+
+  // Setup broadcast channel for instant zero-latency sync with OBS
+  useEffect(() => {
+    if (!obsToken) return;
+
+    const supabase = createClient();
+    const channel = supabase.channel(`obs-${obsToken}`, {
+      config: { broadcast: { self: false } },
+    });
+
+    channel
+      .on("broadcast", { event: "request-custom-elements" }, () => {
+        const current = useScoreboardStore.getState().customElements;
+        channel.send({
+          type: "broadcast",
+          event: "custom-elements",
+          payload: current,
+        });
+      })
+      .subscribe();
+
+    channelRef.current = channel;
+
+    return () => {
+      channelRef.current = null;
+      supabase.removeChannel(channel);
+    };
+  }, [obsToken]);
 
   // ─── 1. Team 1 ────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -110,6 +140,15 @@ export function useAutoSave() {
   // ─── 5. Custom Elements ───────────────────────────────────────────────────
   useEffect(() => {
     if (!matchId) return;
+
+    // Immediately broadcast to OBS overlay for zero-latency real-time styling
+    if (channelRef.current) {
+      channelRef.current.send({
+        type: "broadcast",
+        event: "custom-elements",
+        payload: customElements,
+      });
+    }
 
     // Sanitize any non-UUID IDs (e.g. legacy 'custom_...' IDs)
     const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

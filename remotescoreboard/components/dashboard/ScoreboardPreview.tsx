@@ -5,6 +5,7 @@ import { Image as ImageIcon, UploadCloud, Loader2, Trash2, GripVertical, Lock } 
 import { useScoreboardStore } from "@/store/useScoreboardStore";
 import { uploadBackgroundImage, injectFontFace } from "@/lib/supabase/storage";
 import type { ElementKey } from "@/types/database";
+import { getTextFillStyle, getDropShadowFilter } from "@/lib/textStyleHelper";
 import AnimatedScore from "./AnimatedScore";
 import AnimatedTeamName from "./AnimatedTeamName";
 
@@ -79,7 +80,7 @@ function DraggableElement({
   isDragging,
   onPointerDown,
   fontSize,
-  color,
+  dropShadowFilter,
   fontFamily,
   children,
   elements,
@@ -89,7 +90,7 @@ function DraggableElement({
   isDragging: boolean;
   onPointerDown: (e: React.PointerEvent<HTMLDivElement>, key: ElementKey) => void;
   fontSize: string;
-  color: string;
+  dropShadowFilter: string;
   fontFamily: string;
   children: React.ReactNode;
   elements: ReturnType<typeof useScoreboardStore.getState>["elements"];
@@ -108,9 +109,8 @@ function DraggableElement({
         textAlign: el.align as React.CSSProperties["textAlign"],
         fontFamily,
         fontSize,
-        color,
         fontWeight: 700,
-        textShadow: "0 2px 12px rgba(0,0,0,0.65)",
+        filter: dropShadowFilter,
         cursor: isLocked ? "not-allowed" : isDragging ? "grabbing" : "grab",
         outline: isLocked
           ? "1px dashed rgba(245,158,11,0.35)"
@@ -317,10 +317,10 @@ export default function ScoreboardPreview() {
     key === "team1_score" || key === "team2_score" ? (layout.scoreFontFamily || "Montserrat") : (layout.nameFontFamily || "Montserrat");
 
   const getContent = (key: ElementKey) => {
-    if (key === "team1_name")  return <AnimatedTeamName value={team1.name || "TEAM 1"} align={elements[key].align as "left" | "center" | "right"} />;
-    if (key === "team2_name")  return <AnimatedTeamName value={team2.name || "TEAM 2"} align={elements[key].align as "left" | "center" | "right"} />;
-    if (key === "team1_score") return <AnimatedScore value={team1.score} align={elements[key].align as "left" | "center" | "right"} />;
-    return <AnimatedScore value={team2.score} align={elements[key].align as "left" | "center" | "right"} />;
+    if (key === "team1_name")  return <AnimatedTeamName value={team1.name || "TEAM 1"} align={elements[key].align as "left" | "center" | "right"} style={getTextFillStyle(team1.nameColor)} />;
+    if (key === "team2_name")  return <AnimatedTeamName value={team2.name || "TEAM 2"} align={elements[key].align as "left" | "center" | "right"} style={getTextFillStyle(team2.nameColor)} />;
+    if (key === "team1_score") return <AnimatedScore value={team1.score} align={elements[key].align as "left" | "center" | "right"} style={getTextFillStyle(team1.scoreColor)} />;
+    return <AnimatedScore value={team2.score} align={elements[key].align as "left" | "center" | "right"} style={getTextFillStyle(team2.scoreColor)} />;
   };
 
   const getColor = (key: ElementKey): string => {
@@ -428,7 +428,7 @@ export default function ScoreboardPreview() {
                 isDragging={draggingKey === key}
                 onPointerDown={handlePointerDown}
                 fontSize={getFontSize(key)}
-                color={getColor(key)}
+                dropShadowFilter={getDropShadowFilter(getColor(key))}
                 fontFamily={getFontFamily(key)}
                 elements={elements}
               >
@@ -454,9 +454,8 @@ export default function ScoreboardPreview() {
                     textAlign: el.align as React.CSSProperties["textAlign"],
                     fontFamily: el.fontFamily || "Montserrat",
                     fontSize: `${el.fontSize || 40}px`,
-                    color: el.color || "#ffffff",
                     fontWeight: 700,
-                    textShadow: "0 2px 12px rgba(0,0,0,0.65)",
+                    filter: el.type === "text" ? getDropShadowFilter(el.color) : undefined,
                     cursor: isLocked ? "not-allowed" : isDragging ? "grabbing" : "grab",
                     outline: isLocked
                       ? "1px dashed rgba(245,158,11,0.35)"
@@ -470,7 +469,13 @@ export default function ScoreboardPreview() {
                   }}
                 >
                   {el.type === "text" ? (
-                    <span className="w-full block" style={{ textAlign: el.align as React.CSSProperties["textAlign"] }}>
+                    <span
+                      className="w-full inline-block"
+                      style={{
+                        textAlign: el.align as React.CSSProperties["textAlign"],
+                        ...getTextFillStyle(el.color),
+                      }}
+                    >
                       {el.content || "TEXT DEFAULT"}
                     </span>
                   ) : el.content ? (

@@ -3,6 +3,7 @@
 import React from "react";
 import { Type, Lock, Unlock, AlignLeft, AlignCenter, AlignRight, AlignJustify, Trash2 } from "lucide-react";
 import { FontPicker } from "./FontPicker";
+import { TextStyleButton } from "./TextStyleButton";
 import { useScoreboardStore, CustomElementState } from "@/store/useScoreboardStore";
 
 interface CustomTextSettingCardProps {
@@ -60,23 +61,13 @@ export default function CustomTextSettingCard({ element, index }: CustomTextSett
             layoutId={layout.id || "custom-text-fonts"}
           />
 
-          {/* COLOR */}
-          <div>
-            <label className="block text-[13px] font-medium text-white/80 mb-2 uppercase tracking-wider">
-              TEXT COLOR
-            </label>
-            <div className="flex items-center gap-3 bg-[#242424] border border-white/10 rounded-[8px] p-2">
-              <input
-                type="color"
-                value={element.color || "#ffffff"}
-                onChange={(e) => updateCustomElement(element.id, { color: e.target.value })}
-                className="w-8 h-8 rounded border-0 cursor-pointer bg-transparent"
-              />
-              <span className="text-sm font-mono text-white/90 uppercase">
-                {element.color || "#ffffff"}
-              </span>
-            </div>
-          </div>
+          {/* COLOR & EFFECTS */}
+          <TextStyleButton
+            label="TEXT COLOR & EFFECTS"
+            value={element.color || "#ffffff"}
+            onChange={(newStyle) => updateCustomElement(element.id, { color: newStyle })}
+            previewFontFamily={element.fontFamily || "Montserrat"}
+          />
         </div>
 
         {/* TEXT SIZE SLIDER */}

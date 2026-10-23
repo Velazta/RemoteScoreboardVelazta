@@ -93,6 +93,38 @@ export async function upsertCustomElement(data: {
 }) {
   const { error } = await supabase.from("custom_elements").upsert(data);
   if (error) {
+    if (
+      error.message.includes("value too long") ||
+      error.message.includes("character varying")
+    ) {
+      // If PostgreSQL column 'color' is still varchar(20), extract base hex color so upsert succeeds
+      let fallbackHex = "#ffffff";
+      if (data.color?.startsWith("#")) {
+        fallbackHex = data.color.slice(0, 7);
+      } else if (data.color) {
+        try {
+          const parsed = JSON.parse(data.color);
+          if (parsed.type === "gradient" && parsed.gradient?.stops?.[0]?.color) {
+            fallbackHex = parsed.gradient.stops[0].color.slice(0, 7);
+          } else if (parsed.solidColor) {
+            fallbackHex = parsed.solidColor.slice(0, 7);
+          }
+        } catch {}
+      }
+      const { error: retryError } = await supabase.from("custom_elements").upsert({
+        ...data,
+        color: fallbackHex,
+      });
+      if (retryError) {
+        console.error("[dbUpdates] upsertCustomElement fallback FAILED:", retryError.message);
+      } else {
+        console.warn(
+          "[dbUpdates] Supabase table 'custom_elements.color' is varchar(20). Saved base hex fallback. Please run migration in Supabase SQL editor: ALTER TABLE public.custom_elements ALTER COLUMN color TYPE text;"
+        );
+      }
+      return;
+    }
+
     if (error.message.includes("column") || error.code === "PGRST204") {
       const { custom_font_url, rotation, ...baseData } = data;
       const { error: retryError } = await supabase.from("custom_elements").upsert(baseData);

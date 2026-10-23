@@ -14,6 +14,7 @@ import {
   Check,
 } from "lucide-react";
 import { FontPicker } from "./FontPicker";
+import { TextStyleButton } from "./TextStyleButton";
 import { useScoreboardStore } from "@/store/useScoreboardStore";
 import { ElementKey, TextAlignment } from "@/types/database";
 
@@ -113,54 +114,26 @@ export default function LayoutCustomization() {
             </div>
           </div>
 
-          {/* Color Pickers */}
+          {/* Color & Effects Pickers */}
           <div className="flex flex-col sm:flex-row items-center gap-4 w-full">
-            <div className="flex-1 w-full">
-              <label className="block text-[14px] font-medium text-white mb-2 uppercase tracking-wider">
-                TEAM NAME COLOR
-              </label>
-              <div className="flex items-center gap-3 w-full rounded-[8px] bg-[#242424] border border-white/10 px-4 py-3 hover:bg-[#2a2a2a] transition-colors cursor-pointer group relative overflow-hidden">
-                <input
-                  type="color"
-                  value={team1.nameColor || "#ffffff"}
-                  onChange={(e) => {
-                    setTeamColor("team1", "name", e.target.value);
-                    setTeamColor("team2", "name", e.target.value);
-                  }}
-                  className="absolute top-1/2 left-4 -translate-y-1/2 w-6 h-6 opacity-0 cursor-pointer z-10"
-                />
-                <div
-                  className="w-6 h-6 rounded-[4px] border border-white/20 group-hover:border-white/40 transition-colors pointer-events-none"
-                  style={{ backgroundColor: team1.nameColor || "#ffffff" }}
-                />
-                <span className="text-sm text-zinc-300 font-mono uppercase">
-                  {team1.nameColor || "#ffffff"}
-                </span>
-              </div>
-            </div>
-            <div className="flex-1 w-full">
-              <label className="block text-[14px] font-medium text-white mb-2 uppercase tracking-wider">
-                SCORE COLOR
-              </label>
-              <div className="flex items-center gap-3 w-full rounded-[8px] bg-[#242424] border border-white/10 px-4 py-3 hover:bg-[#2a2a2a] transition-colors cursor-pointer group relative overflow-hidden">
-                <input
-                  type="color"
-                  value={team1.scoreColor || "#ffffff"}
-                  onChange={(e) => {
-                    setTeamColor("team1", "score", e.target.value);
-                    setTeamColor("team2", "score", e.target.value);
-                  }}
-                  className="absolute top-1/2 left-4 -translate-y-1/2 w-6 h-6 opacity-0 cursor-pointer z-10"
-                />
-                <div
-                  className="w-6 h-6 rounded-[4px] border border-white/20 group-hover:border-white/40 transition-colors pointer-events-none"
-                  style={{ backgroundColor: team1.scoreColor || "#ffffff" }}
-                />
-                <span className="text-sm text-zinc-300 font-mono uppercase">
-                  {team1.scoreColor || "#ffffff"}
-                </span>
-              </div>
-            </div>
+            <TextStyleButton
+              label="TEAM NAME COLOR & EFFECTS"
+              value={team1.nameColor || "#ffffff"}
+              onChange={(newStyle) => {
+                setTeamColor("team1", "name", newStyle);
+                setTeamColor("team2", "name", newStyle);
+              }}
+              previewFontFamily={layout.nameFontFamily || "Montserrat"}
+            />
+            <TextStyleButton
+              label="SCORE COLOR & EFFECTS"
+              value={team1.scoreColor || "#ffffff"}
+              onChange={(newStyle) => {
+                setTeamColor("team1", "score", newStyle);
+                setTeamColor("team2", "score", newStyle);
+              }}
+              previewFontFamily={layout.scoreFontFamily || "Montserrat"}
+            />
           </div>
         </div>
       </div>

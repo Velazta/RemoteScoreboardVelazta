@@ -6,9 +6,10 @@ interface AnimatedScoreProps {
   value: string | number;
   align?: "left" | "center" | "right" | "justify";
   className?: string;
+  style?: React.CSSProperties;
 }
 
-export default function AnimatedScore({ value, align = "center", className = "" }: AnimatedScoreProps) {
+export default function AnimatedScore({ value, align = "center", className = "", style }: AnimatedScoreProps) {
   const [prevValueProp, setPrevValueProp] = useState(value);
   const [currentVal, setCurrentVal] = useState(value);
   const [prevVal, setPrevVal] = useState<string | number | null>(null);
@@ -63,7 +64,7 @@ export default function AnimatedScore({ value, align = "center", className = "" 
             }`}
             style={{ justifyContent }}
           >
-            {prevVal}
+            <span className="inline-block" style={style}>{prevVal}</span>
           </span>
           <span
             key={`new-${currentVal}`}
@@ -72,7 +73,7 @@ export default function AnimatedScore({ value, align = "center", className = "" 
             }`}
             style={{ justifyContent }}
           >
-            {currentVal}
+            <span className="inline-block" style={style}>{currentVal}</span>
           </span>
         </>
       ) : (
@@ -80,7 +81,7 @@ export default function AnimatedScore({ value, align = "center", className = "" 
           className="absolute left-0 right-0 top-0 bottom-0 flex items-center leading-none"
           style={{ justifyContent }}
         >
-          {currentVal}
+          <span className="inline-block" style={style}>{currentVal}</span>
         </span>
       )}
     </span>

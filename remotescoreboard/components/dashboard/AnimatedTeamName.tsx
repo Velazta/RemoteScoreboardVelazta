@@ -6,6 +6,7 @@ interface AnimatedTeamNameProps {
   value: string;
   align?: "left" | "center" | "right" | "justify";
   className?: string;
+  style?: React.CSSProperties;
 }
 
 // ============================================================================
@@ -25,7 +26,7 @@ const SCRAMBLE_SPEED_MS = 30;
 // 600 = 0.6 detik.
 const MAX_DURATION_MS = 600;
 
-export default function AnimatedTeamName({ value, align = "center", className = "" }: AnimatedTeamNameProps) {
+export default function AnimatedTeamName({ value, align = "center", className = "", style }: AnimatedTeamNameProps) {
   const [displayValue, setDisplayValue] = useState(value);
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -93,8 +94,11 @@ export default function AnimatedTeamName({ value, align = "center", className = 
       style={{ justifyContent: justifyMap[align] }}
     >
       <span
-        className={`${isMultiline ? "whitespace-pre-wrap" : "whitespace-nowrap"} w-full`}
-        style={{ textAlign: align as React.CSSProperties["textAlign"] }}
+        className={`${isMultiline ? "whitespace-pre-wrap" : "whitespace-nowrap"} w-full inline-block`}
+        style={{
+          textAlign: align as React.CSSProperties["textAlign"],
+          ...style,
+        }}
       >
         {displayValue}
       </span>

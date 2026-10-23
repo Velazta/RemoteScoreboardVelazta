@@ -4,6 +4,7 @@ import React, { use, useEffect } from "react";
 import { useScoreboardStore } from "@/store/useScoreboardStore";
 import { useScoreboardRealtime } from "@/hooks/useScoreboardRealtime";
 import { injectFontFace } from "@/lib/supabase/storage";
+import { getTextFillStyle, getDropShadowFilter } from "@/lib/textStyleHelper";
 import AnimatedScore from "@/components/dashboard/AnimatedScore";
 import AnimatedTeamName from "@/components/dashboard/AnimatedTeamName";
 
@@ -42,10 +43,7 @@ export default function ObsOverlayPage({ params }: ObsOverlayPageProps) {
       top:       `${(el.y     / CANVAS_H) * 100}%`,
       width:     `${(el.width / CANVAS_W) * 100}%`,
       textAlign: el.align as React.CSSProperties["textAlign"],
-      // No translateY — anchor is top-left, identical to the draggable
-      // elements in ScoreboardPreview so coordinates match 1-to-1.
       whiteSpace: "nowrap",
-      overflow:   "hidden",
     };
   };
 
@@ -92,11 +90,15 @@ export default function ObsOverlayPage({ params }: ObsOverlayPageProps) {
             ...getStyle("team1_name"),
             fontFamily: layout.nameFontFamily || "Montserrat",
             fontSize:   nameFontSize,
-            color:      team1.nameColor  || "#ffffff",
             fontWeight: 700,
+            filter:     getDropShadowFilter(team1.nameColor),
           }}
         >
-          <AnimatedTeamName value={team1.name} align={elements.team1_name.align as "left" | "center" | "right"} />
+          <AnimatedTeamName
+            value={team1.name}
+            align={elements.team1_name.align as "left" | "center" | "right"}
+            style={getTextFillStyle(team1.nameColor)}
+          />
         </div>
 
         {/* Team 1 Score */}
@@ -105,11 +107,15 @@ export default function ObsOverlayPage({ params }: ObsOverlayPageProps) {
             ...getStyle("team1_score"),
             fontFamily: layout.scoreFontFamily || "Montserrat",
             fontSize:   scoreFontSize,
-            color:      team1.scoreColor || "#ffffff",
             fontWeight: 700,
+            filter:     getDropShadowFilter(team1.scoreColor),
           }}
         >
-          <AnimatedScore value={team1.score} align={elements.team1_score.align as "left" | "center" | "right"} />
+          <AnimatedScore
+            value={team1.score}
+            align={elements.team1_score.align as "left" | "center" | "right"}
+            style={getTextFillStyle(team1.scoreColor)}
+          />
         </div>
 
         {/* Team 2 Name */}
@@ -118,11 +124,15 @@ export default function ObsOverlayPage({ params }: ObsOverlayPageProps) {
             ...getStyle("team2_name"),
             fontFamily: layout.nameFontFamily || "Montserrat",
             fontSize:   nameFontSize,
-            color:      team2.nameColor  || "#ffffff",
             fontWeight: 700,
+            filter:     getDropShadowFilter(team2.nameColor),
           }}
         >
-          <AnimatedTeamName value={team2.name} align={elements.team2_name.align as "left" | "center" | "right"} />
+          <AnimatedTeamName
+            value={team2.name}
+            align={elements.team2_name.align as "left" | "center" | "right"}
+            style={getTextFillStyle(team2.nameColor)}
+          />
         </div>
 
         {/* Team 2 Score */}
@@ -131,11 +141,15 @@ export default function ObsOverlayPage({ params }: ObsOverlayPageProps) {
             ...getStyle("team2_score"),
             fontFamily: layout.scoreFontFamily || "Montserrat",
             fontSize:   scoreFontSize,
-            color:      team2.scoreColor || "#ffffff",
             fontWeight: 700,
+            filter:     getDropShadowFilter(team2.scoreColor),
           }}
         >
-          <AnimatedScore value={team2.score} align={elements.team2_score.align as "left" | "center" | "right"} />
+          <AnimatedScore
+            value={team2.score}
+            align={elements.team2_score.align as "left" | "center" | "right"}
+            style={getTextFillStyle(team2.scoreColor)}
+          />
         </div>
 
         {/* Custom Elements (Text+ & Image) */}
@@ -157,13 +171,19 @@ export default function ObsOverlayPage({ params }: ObsOverlayPageProps) {
                   ...style,
                   fontFamily: el.fontFamily || "Montserrat",
                   fontSize: `${((el.fontSize || 40) / CANVAS_H) * 100}vh`,
-                  color: el.color || "#ffffff",
                   fontWeight: 700,
                   transform: `rotate(${el.rotation || 0}deg)`,
                   whiteSpace: "pre-wrap",
+                  filter: getDropShadowFilter(el.color),
                 }}
               >
-                <span className="w-full block" style={{ textAlign: el.align as React.CSSProperties["textAlign"] }}>
+                <span
+                  className="w-full inline-block"
+                  style={{
+                    textAlign: el.align as React.CSSProperties["textAlign"],
+                    ...getTextFillStyle(el.color),
+                  }}
+                >
                   {el.content || "TEXT DEFAULT"}
                 </span>
               </div>
