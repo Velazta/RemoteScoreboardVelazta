@@ -14,7 +14,7 @@
   <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-000000?style=flat-square&logo=nextdotjs&logoColor=white">
   <img alt="React 19" src="https://img.shields.io/badge/React-19-20232A?style=flat-square&logo=react&logoColor=61DAFB">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white">
-  <img alt="Supabase" src="https://img.shields.io/badge/Supabase-Realtime%20%26%20DB-3ECF8E?style=flat-square&logo=supabase&logoColor=white">
+  <img alt="Supabase" src="https://img.shields.io/badge/Supabase-Realtime%20Database-3ECF8E?style=flat-square&logo=supabase&logoColor=white">
   <img alt="Tailwind CSS v4" src="https://img.shields.io/badge/Tailwind_CSS-v4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-3a3a3a?style=flat-square">
 </p>

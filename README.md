@@ -1,5 +1,5 @@
-testing<p align="center">
-  <img src="public/images/auth/simo-logo.png" width="120" height="120" alt="Velazta Remote Scoreboard logo">
+<p align="center">
+  <img src="remotescoreboard/public/images/auth/simo-logo.png" width="120" height="120" alt="Velazta Remote Scoreboard logo">
 </p>
 
 <h1 align="center">Velazta Remote Scoreboard</h1>
@@ -14,7 +14,7 @@ testing<p align="center">
   <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-000000?style=flat-square&logo=nextdotjs&logoColor=white">
   <img alt="React 19" src="https://img.shields.io/badge/React-19-20232A?style=flat-square&logo=react&logoColor=61DAFB">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white">
-  <img alt="Supabase" src="https://img.shields.io/badge/Supabase-Realtime%20%26%20DB-3ECF8E?style=flat-square&logo=supabase&logoColor=white">
+  <img alt="Supabase" src="https://img.shields.io/badge/Supabase-Realtime%20Database-3ECF8E?style=flat-square&logo=supabase&logoColor=white">
   <img alt="Tailwind CSS v4" src="https://img.shields.io/badge/Tailwind_CSS-v4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-3a3a3a?style=flat-square">
 </p>
@@ -31,7 +31,7 @@ testing<p align="center">
 <br>
 
 <p align="center">
-  <img src="docs/images/shot-2-dashboard.jpg" alt="Velazta Remote Scoreboard Dashboard: 1920x1080 interactive canvas preview with neon gradient team names (VELLORA and 2GSWEET), animated scores, custom text labels, background uploader, OBS streaming browser source URL copy bar, and control tabs" width="100%">
+  <img src="remotescoreboard/docs/images/shot-2-dashboard.jpg" alt="Velazta Remote Scoreboard Dashboard: 1920x1080 interactive canvas preview with neon gradient team names (VELLORA and 2GSWEET), animated scores, custom text labels, background uploader, OBS streaming browser source URL copy bar, and control tabs" width="100%">
   <br><sub><b>Live Broadcast Console</b>: drag-and-drop 1920&times;1080 canvas preview with neon gradient &amp; glow styling, instant OBS Browser Source link, and remote match controls.</sub>
 </p>
 
@@ -72,11 +72,11 @@ testing<p align="center">
 <table>
 <tr>
 <td width="50%" valign="top">
-  <img src="docs/images/shot-1-hero.jpg" alt="Velazta Remote Scoring Overlay landing page for Violence District Tournament featuring dark minimal aesthetic and Create Custom CTA" width="100%">
+  <img src="remotescoreboard/docs/images/shot-1-hero.jpg" alt="Velazta Remote Scoring Overlay landing page for Violence District Tournament featuring dark minimal aesthetic and Create Custom CTA" width="100%">
   <p align="center"><sub><b>Landing &amp; Branding</b>: tournament-focused entry page with GSAP &amp; Lenis smooth motion</sub></p>
 </td>
 <td width="50%" valign="top">
-  <img src="docs/images/shot-3-features.jpg" alt="Easy Setup visual preview with tablet overlay mockup and Main Feature cards highlighting Real-Time Sync, Custom Layout Control, and Multi-Device Access" width="100%">
+  <img src="remotescoreboard/docs/images/shot-3-features.jpg" alt="Easy Setup visual preview with tablet overlay mockup and Main Feature cards highlighting Real-Time Sync, Custom Layout Control, and Multi-Device Access" width="100%">
   <p align="center"><sub><b>Easy Setup &amp; Core Pillars</b>: tablet broadcast preview, guided onboarding, and core capabilities</sub></p>
 </td>
 </tr>
@@ -147,7 +147,7 @@ testing<p align="center">
 Distributed under the **MIT License**. See the repository for details.
 
 <p align="center">
-  <img src="public/images/auth/simo-logo.png" alt="Velazta Logo" width="32"><br>
+  <img src="remotescoreboard/public/images/auth/simo-logo.png" alt="Velazta Logo" width="32"><br>
   <sub>Built by <a href="https://github.com/Velazta">Velazta</a> for esports broadcasts &amp; live tournament overlays.</sub>
 </p>
 
