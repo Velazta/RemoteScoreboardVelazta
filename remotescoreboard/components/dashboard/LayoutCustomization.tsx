@@ -9,17 +9,16 @@ import {
   AlignRight,
   AlignJustify,
   Lock,
+  Unlock,
   Loader2,
   Check,
 } from "lucide-react";
+import { FontPicker } from "./FontPicker";
+import { TextStyleButton } from "./TextStyleButton";
 import { useScoreboardStore } from "@/store/useScoreboardStore";
-import { uploadCustomFont } from "@/lib/supabase/storage";
 import { ElementKey, TextAlignment } from "@/types/database";
 
 export default function LayoutCustomization() {
-  const fontInputRef = useRef<HTMLInputElement>(null);
-  const [isUploadingFont, setIsUploadingFont] = useState(false);
-
   const {
     layout,
     team1,
@@ -28,24 +27,10 @@ export default function LayoutCustomization() {
     setTeamNameSize,
     setScoreSize,
     setTeamColor,
-    setCustomFontUrl,
+    setNameFont,
+    setScoreFont,
     setElementPosition,
   } = useScoreboardStore();
-
-  const handleFontUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    setIsUploadingFont(true);
-    const result = await uploadCustomFont(file, layout.id || "");
-    setIsUploadingFont(false);
-
-    if (result) {
-      setCustomFontUrl(result.publicUrl, result.fontFamily);
-    } else {
-      alert("Gagal meng-upload font ke Supabase Storage.");
-    }
-  };
 
   const handleAlignChange = (key: ElementKey, align: TextAlignment) => {
     setElementPosition(key, { align });
@@ -60,17 +45,12 @@ export default function LayoutCustomization() {
     setElementPosition(key, { [field]: num });
   };
 
+  const handleToggleLock = (key: ElementKey) => {
+    setElementPosition(key, { isLocked: !elements[key]?.isLocked });
+  };
+
   return (
     <div className="flex flex-col w-full gap-6">
-      {/* Hidden Font Input */}
-      <input
-        type="file"
-        ref={fontInputRef}
-        onChange={handleFontUpload}
-        accept=".ttf,.woff2,.woff,.otf"
-        className="hidden"
-      />
-
       {/* Font Settings Card */}
       <div className="flex flex-col w-full bg-[#1A1A1A]/60 backdrop-blur-xl border border-white/10 rounded-[12px] p-6 shadow-lg">
         <div className="flex items-center gap-3 mb-6">
@@ -81,28 +61,22 @@ export default function LayoutCustomization() {
         </div>
 
         <div className="space-y-6 font-montserrat">
-          {/* Upload Font Button */}
-          <button
-            onClick={() => fontInputRef.current?.click()}
-            disabled={isUploadingFont}
-            className="flex flex-col sm:flex-row items-start sm:items-center justify-between w-full rounded-[8px] bg-[#242424] border border-white/10 px-4 py-3 hover:bg-[#2a2a2a] transition-colors cursor-pointer group gap-2 sm:gap-0 disabled:opacity-50"
-          >
-            <div className="flex items-center gap-3 w-full sm:w-auto overflow-hidden">
-              {isUploadingFont ? (
-                <Loader2 className="w-5 h-5 text-purple-400 animate-spin flex-shrink-0" />
-              ) : (
-                <UploadCloud className="w-5 h-5 text-zinc-400 group-hover:text-white transition-colors flex-shrink-0" />
-              )}
-              <span className="text-sm text-zinc-300 truncate">
-                {layout.customFontUrl
-                  ? `Custom Font Active: ${layout.fontFamily}`
-                  : "Upload custom font (.ttf, .woff2)"}
-              </span>
-            </div>
-            <span className="text-sm text-zinc-500 group-hover:text-zinc-400">
-              {layout.customFontUrl ? "change" : "browse"}
-            </span>
-          </button>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <FontPicker
+              label="Team Name Font"
+              valueFontFamily={layout.nameFontFamily}
+              valueCustomUrl={layout.nameCustomFontUrl}
+              onChange={setNameFont}
+              layoutId={layout.id || ""}
+            />
+            <FontPicker
+              label="Score Font"
+              valueFontFamily={layout.scoreFontFamily}
+              valueCustomUrl={layout.scoreCustomFontUrl}
+              onChange={setScoreFont}
+              layoutId={layout.id || ""}
+            />
+          </div>
 
           {/* Sliders */}
           <div className="space-y-5">
@@ -140,54 +114,26 @@ export default function LayoutCustomization() {
             </div>
           </div>
 
-          {/* Color Pickers */}
+          {/* Color & Effects Pickers */}
           <div className="flex flex-col sm:flex-row items-center gap-4 w-full">
-            <div className="flex-1 w-full">
-              <label className="block text-[14px] font-medium text-white mb-2 uppercase tracking-wider">
-                TEAM NAME COLOR
-              </label>
-              <div className="flex items-center gap-3 w-full rounded-[8px] bg-[#242424] border border-white/10 px-4 py-3 hover:bg-[#2a2a2a] transition-colors cursor-pointer group relative overflow-hidden">
-                <input
-                  type="color"
-                  value={team1.nameColor || "#ffffff"}
-                  onChange={(e) => {
-                    setTeamColor("team1", "name", e.target.value);
-                    setTeamColor("team2", "name", e.target.value);
-                  }}
-                  className="absolute top-1/2 left-4 -translate-y-1/2 w-6 h-6 opacity-0 cursor-pointer z-10"
-                />
-                <div
-                  className="w-6 h-6 rounded-[4px] border border-white/20 group-hover:border-white/40 transition-colors pointer-events-none"
-                  style={{ backgroundColor: team1.nameColor || "#ffffff" }}
-                />
-                <span className="text-sm text-zinc-300 font-mono uppercase">
-                  {team1.nameColor || "#ffffff"}
-                </span>
-              </div>
-            </div>
-            <div className="flex-1 w-full">
-              <label className="block text-[14px] font-medium text-white mb-2 uppercase tracking-wider">
-                SCORE COLOR
-              </label>
-              <div className="flex items-center gap-3 w-full rounded-[8px] bg-[#242424] border border-white/10 px-4 py-3 hover:bg-[#2a2a2a] transition-colors cursor-pointer group relative overflow-hidden">
-                <input
-                  type="color"
-                  value={team1.scoreColor || "#ffffff"}
-                  onChange={(e) => {
-                    setTeamColor("team1", "score", e.target.value);
-                    setTeamColor("team2", "score", e.target.value);
-                  }}
-                  className="absolute top-1/2 left-4 -translate-y-1/2 w-6 h-6 opacity-0 cursor-pointer z-10"
-                />
-                <div
-                  className="w-6 h-6 rounded-[4px] border border-white/20 group-hover:border-white/40 transition-colors pointer-events-none"
-                  style={{ backgroundColor: team1.scoreColor || "#ffffff" }}
-                />
-                <span className="text-sm text-zinc-300 font-mono uppercase">
-                  {team1.scoreColor || "#ffffff"}
-                </span>
-              </div>
-            </div>
+            <TextStyleButton
+              label="TEAM NAME COLOR & EFFECTS"
+              value={team1.nameColor || "#ffffff"}
+              onChange={(newStyle) => {
+                setTeamColor("team1", "name", newStyle);
+                setTeamColor("team2", "name", newStyle);
+              }}
+              previewFontFamily={layout.nameFontFamily || "Montserrat"}
+            />
+            <TextStyleButton
+              label="SCORE COLOR & EFFECTS"
+              value={team1.scoreColor || "#ffffff"}
+              onChange={(newStyle) => {
+                setTeamColor("team1", "score", newStyle);
+                setTeamColor("team2", "score", newStyle);
+              }}
+              previewFontFamily={layout.scoreFontFamily || "Montserrat"}
+            />
           </div>
         </div>
       </div>
@@ -205,6 +151,7 @@ export default function LayoutCustomization() {
           {(["team1_name", "team1_score", "team2_name", "team2_score"] as ElementKey[]).map(
             (key) => {
               const el = elements[key];
+              const isLocked = !!el.isLocked;
               const isTeam1 = key.startsWith("team1");
               const accentColor = isTeam1 ? "#a855f7" : "#eab308";
               const labelText = key.replace("_", " ").toUpperCase();
@@ -214,10 +161,15 @@ export default function LayoutCustomization() {
                   key={key}
                   className="flex flex-col sm:flex-row sm:items-center justify-between w-full gap-4"
                 >
-                  <div className="w-36">
+                  <div className="w-36 flex items-center gap-2">
                     <span className="text-[11px] font-medium text-zinc-300 uppercase tracking-wider">
                       {labelText}
                     </span>
+                    {isLocked && (
+                      <span className="text-[10px] text-amber-400 font-semibold px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/20">
+                        LOCKED
+                      </span>
+                    )}
                   </div>
                   <div className="flex flex-wrap items-center gap-3 flex-1 sm:ml-4">
                     <div className="flex items-center gap-2">
@@ -227,8 +179,9 @@ export default function LayoutCustomization() {
                       <input
                         type="number"
                         value={el.x}
+                        disabled={isLocked}
                         onChange={(e) => handlePosChange(key, "x", e.target.value)}
-                        className="w-16 sm:w-20 rounded-[6px] bg-[#242424] border border-white/10 px-2 py-1.5 text-center text-sm text-white focus:outline-none focus:border-white/30 min-w-0"
+                        className="w-16 sm:w-20 rounded-[6px] bg-[#242424] border border-white/10 px-2 py-1.5 text-center text-sm text-white focus:outline-none focus:border-white/30 min-w-0 disabled:opacity-40 disabled:cursor-not-allowed transition-opacity"
                       />
                     </div>
                     <div className="flex items-center gap-2">
@@ -238,8 +191,9 @@ export default function LayoutCustomization() {
                       <input
                         type="number"
                         value={el.y}
+                        disabled={isLocked}
                         onChange={(e) => handlePosChange(key, "y", e.target.value)}
-                        className="w-16 sm:w-20 rounded-[6px] bg-[#242424] border border-white/10 px-2 py-1.5 text-center text-sm text-white focus:outline-none focus:border-white/30 min-w-0"
+                        className="w-16 sm:w-20 rounded-[6px] bg-[#242424] border border-white/10 px-2 py-1.5 text-center text-sm text-white focus:outline-none focus:border-white/30 min-w-0 disabled:opacity-40 disabled:cursor-not-allowed transition-opacity"
                       />
                     </div>
                     <div className="flex items-center gap-2">
@@ -249,8 +203,9 @@ export default function LayoutCustomization() {
                       <input
                         type="number"
                         value={el.width}
+                        disabled={isLocked}
                         onChange={(e) => handlePosChange(key, "width", e.target.value)}
-                        className="w-16 sm:w-20 rounded-[6px] bg-[#242424] border border-white/10 px-2 py-1.5 text-center text-sm text-white focus:outline-none focus:border-white/30 min-w-0"
+                        className="w-16 sm:w-20 rounded-[6px] bg-[#242424] border border-white/10 px-2 py-1.5 text-center text-sm text-white focus:outline-none focus:border-white/30 min-w-0 disabled:opacity-40 disabled:cursor-not-allowed transition-opacity"
                       />
                     </div>
                   </div>
@@ -271,8 +226,12 @@ export default function LayoutCustomization() {
                           return (
                             <button
                               key={alignType}
+                              type="button"
+                              disabled={isLocked}
                               onClick={() => handleAlignChange(key, alignType)}
                               className={`p-1.5 rounded-[4px] transition-colors ${
+                                isLocked ? "opacity-40 cursor-not-allowed" : ""
+                              } ${
                                 isActive
                                   ? isTeam1
                                     ? "bg-[#a855f7] text-white"
@@ -286,7 +245,22 @@ export default function LayoutCustomization() {
                         }
                       )}
                     </div>
-                    <Lock className="w-4 h-4 text-zinc-600" />
+                    <button
+                      type="button"
+                      onClick={() => handleToggleLock(key)}
+                      title={isLocked ? "Unlock position" : "Lock position"}
+                      className={`p-2 rounded-[6px] border transition-all cursor-pointer ${
+                        isLocked
+                          ? "bg-amber-500/20 text-amber-400 border-amber-500/40 hover:bg-amber-500/30"
+                          : "bg-[#242424] text-zinc-400 border-white/10 hover:text-white hover:border-white/25"
+                      }`}
+                    >
+                      {isLocked ? (
+                        <Lock className="w-4 h-4" />
+                      ) : (
+                        <Unlock className="w-4 h-4" />
+                      )}
+                    </button>
                   </div>
                 </div>
               );

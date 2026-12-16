@@ -1,8 +1,12 @@
 "use client";
 
-import React, { use } from "react";
+import React, { use, useEffect } from "react";
 import { useScoreboardStore } from "@/store/useScoreboardStore";
 import { useScoreboardRealtime } from "@/hooks/useScoreboardRealtime";
+import { injectFontFace } from "@/lib/supabase/storage";
+import { getTextFillStyle, getDropShadowFilter } from "@/lib/textStyleHelper";
+import AnimatedScore from "@/components/dashboard/AnimatedScore";
+import AnimatedTeamName from "@/components/dashboard/AnimatedTeamName";
 
 // ---------------------------------------------------------------------------
 // OBS Overlay Page — /obs/[token]
@@ -26,7 +30,7 @@ export default function ObsOverlayPage({ params }: ObsOverlayPageProps) {
 
   useScoreboardRealtime(obsToken);
 
-  const { layout, team1, team2, elements } = useScoreboardStore();
+  const { layout, team1, team2, elements, customElements, isElementsVisible } = useScoreboardStore();
 
   // Convert absolute 1920×1080 coordinates to viewport-percentage.
   // NO vertical centering transform — anchor is the TOP-LEFT of the text box,
@@ -39,10 +43,7 @@ export default function ObsOverlayPage({ params }: ObsOverlayPageProps) {
       top:       `${(el.y     / CANVAS_H) * 100}%`,
       width:     `${(el.width / CANVAS_W) * 100}%`,
       textAlign: el.align as React.CSSProperties["textAlign"],
-      // No translateY — anchor is top-left, identical to the draggable
-      // elements in ScoreboardPreview so coordinates match 1-to-1.
       whiteSpace: "nowrap",
-      overflow:   "hidden",
     };
   };
 
@@ -65,7 +66,6 @@ export default function ObsOverlayPage({ params }: ObsOverlayPageProps) {
         className="w-screen h-screen overflow-hidden relative"
         style={{
           backgroundColor: "transparent",
-          fontFamily:       layout.fontFamily || "Montserrat",
         }}
       >
       {layout.backgroundImageUrl && (
@@ -77,54 +77,127 @@ export default function ObsOverlayPage({ params }: ObsOverlayPageProps) {
         />
       )}
 
-      <div className="absolute inset-0 w-full h-full z-10">
+      <div
+        className="absolute inset-0 w-full h-full z-10 transition-opacity duration-300"
+        style={{
+          opacity: isElementsVisible ? 1 : 0,
+          pointerEvents: "none",
+        }}
+      >
         {/* Team 1 Name */}
         <div
           style={{
             ...getStyle("team1_name"),
+            fontFamily: layout.nameFontFamily || "Montserrat",
             fontSize:   nameFontSize,
-            color:      team1.nameColor  || "#ffffff",
             fontWeight: 700,
+            filter:     getDropShadowFilter(team1.nameColor),
           }}
         >
-          {team1.name}
+          <AnimatedTeamName
+            value={team1.name}
+            align={elements.team1_name.align as "left" | "center" | "right"}
+            style={getTextFillStyle(team1.nameColor)}
+          />
         </div>
 
         {/* Team 1 Score */}
         <div
           style={{
             ...getStyle("team1_score"),
+            fontFamily: layout.scoreFontFamily || "Montserrat",
             fontSize:   scoreFontSize,
-            color:      team1.scoreColor || "#ffffff",
             fontWeight: 700,
+            filter:     getDropShadowFilter(team1.scoreColor),
           }}
         >
-          {team1.score}
+          <AnimatedScore
+            value={team1.score}
+            align={elements.team1_score.align as "left" | "center" | "right"}
+            style={getTextFillStyle(team1.scoreColor)}
+          />
         </div>
 
         {/* Team 2 Name */}
         <div
           style={{
             ...getStyle("team2_name"),
+            fontFamily: layout.nameFontFamily || "Montserrat",
             fontSize:   nameFontSize,
-            color:      team2.nameColor  || "#ffffff",
             fontWeight: 700,
+            filter:     getDropShadowFilter(team2.nameColor),
           }}
         >
-          {team2.name}
+          <AnimatedTeamName
+            value={team2.name}
+            align={elements.team2_name.align as "left" | "center" | "right"}
+            style={getTextFillStyle(team2.nameColor)}
+          />
         </div>
 
         {/* Team 2 Score */}
         <div
           style={{
             ...getStyle("team2_score"),
+            fontFamily: layout.scoreFontFamily || "Montserrat",
             fontSize:   scoreFontSize,
-            color:      team2.scoreColor || "#ffffff",
             fontWeight: 700,
+            filter:     getDropShadowFilter(team2.scoreColor),
           }}
         >
-          {team2.score}
+          <AnimatedScore
+            value={team2.score}
+            align={elements.team2_score.align as "left" | "center" | "right"}
+            style={getTextFillStyle(team2.scoreColor)}
+          />
         </div>
+
+        {/* Custom Elements (Text+ & Image) */}
+        {customElements.map((el) => {
+          const style: React.CSSProperties = {
+            position: "absolute",
+            left: `${(el.x / CANVAS_W) * 100}%`,
+            top: `${(el.y / CANVAS_H) * 100}%`,
+            width: `${(el.width / CANVAS_W) * 100}%`,
+            textAlign: el.align as React.CSSProperties["textAlign"],
+          };
+
+          if (el.type === "text") {
+            return (
+              <div
+                key={el.id}
+                className="flex items-center"
+                style={{
+                  ...style,
+                  fontFamily: el.fontFamily || "Montserrat",
+                  fontSize: `${((el.fontSize || 40) / CANVAS_H) * 100}vh`,
+                  fontWeight: 700,
+                  transform: `rotate(${el.rotation || 0}deg)`,
+                  whiteSpace: "pre-wrap",
+                  filter: getDropShadowFilter(el.color),
+                }}
+              >
+                <span
+                  className="w-full inline-block"
+                  style={{
+                    textAlign: el.align as React.CSSProperties["textAlign"],
+                    ...getTextFillStyle(el.color),
+                  }}
+                >
+                  {el.content || "TEXT DEFAULT"}
+                </span>
+              </div>
+            );
+          }
+
+          return (
+            <div key={el.id} style={{ ...style, transform: `rotate(${el.rotation || 0}deg)` }}>
+              {el.content && (
+                <img src={el.content} alt="Custom Element" className="w-full object-contain" />
+              )}
+            </div>
+          );
+        })}
       </div>
     </main>
     </>

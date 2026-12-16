@@ -24,16 +24,29 @@ export function useScoreboardRealtime(obsToken: string) {
   const hydrateFromDatabase = useScoreboardStore(
     (state) => state.hydrateFromDatabase
   );
-  const customFontUrl  = useScoreboardStore((s) => s.layout.customFontUrl);
-  const fontFamily     = useScoreboardStore((s) => s.layout.fontFamily);
-  const isMountedRef   = useRef(true);
+  const nameFontFamily     = useScoreboardStore((s) => s.layout.nameFontFamily);
+  const nameCustomFontUrl  = useScoreboardStore((s) => s.layout.nameCustomFontUrl);
+  const scoreFontFamily    = useScoreboardStore((s) => s.layout.scoreFontFamily);
+  const scoreCustomFontUrl = useScoreboardStore((s) => s.layout.scoreCustomFontUrl);
+  const setIsElementsVisible = useScoreboardStore((s) => s.setIsElementsVisible);
+  const isMountedRef       = useRef(true);
+
+  const customElements = useScoreboardStore((s) => s.customElements);
 
   // Inject font whenever the URL changes
   useEffect(() => {
-    if (customFontUrl && fontFamily) {
-      injectFontFace(fontFamily, customFontUrl);
+    if (nameCustomFontUrl && nameFontFamily) {
+      injectFontFace(nameFontFamily, nameCustomFontUrl);
     }
-  }, [customFontUrl, fontFamily]);
+    if (scoreCustomFontUrl && scoreFontFamily) {
+      injectFontFace(scoreFontFamily, scoreCustomFontUrl);
+    }
+    customElements.forEach(el => {
+      if (el.customFontUrl && el.fontFamily) {
+        injectFontFace(el.fontFamily, el.customFontUrl);
+      }
+    });
+  }, [nameCustomFontUrl, nameFontFamily, scoreCustomFontUrl, scoreFontFamily, customElements]);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -46,7 +59,26 @@ export function useScoreboardRealtime(obsToken: string) {
       try {
         const data = await getMatchByObsToken(obsToken);
         if (data && isMountedRef.current) {
-          hydrateFromDatabase({ obsToken, ...data });
+          // Merge custom elements: do not downgrade rich in-memory gradient styling if DB returned fallback hex
+          const currentCustom = useScoreboardStore.getState().customElements;
+          const mergedCustom = (data.customElements || []).map((dbEl) => {
+            const currentEl = currentCustom.find((c) => c.id === dbEl.id);
+            if (
+              currentEl &&
+              currentEl.color &&
+              currentEl.color.startsWith("{") &&
+              (!dbEl.color || !dbEl.color.startsWith("{"))
+            ) {
+              return { ...dbEl, color: currentEl.color };
+            }
+            return dbEl;
+          });
+
+          hydrateFromDatabase({
+            obsToken,
+            ...data,
+            customElements: mergedCustom,
+          });
         }
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : String(err);
@@ -85,9 +117,51 @@ export function useScoreboardRealtime(obsToken: string) {
           fetchAndHydrate();
         }
       )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "matches" },
+        () => {
+          fetchAndHydrate();
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "custom_elements" },
+        () => {
+          fetchAndHydrate();
+        }
+      )
+      .on(
+        "broadcast",
+        { event: "visibility" },
+        ({ payload }) => {
+          if (payload && typeof payload.isVisible === "boolean") {
+            setIsElementsVisible(payload.isVisible);
+          }
+        }
+      )
+      .on(
+        "broadcast",
+        { event: "custom-elements" },
+        ({ payload }) => {
+          if (Array.isArray(payload) && isMountedRef.current) {
+            useScoreboardStore.getState().setCustomElements(payload);
+          }
+        }
+      )
       .subscribe((status, err) => {
         if (status === "SUBSCRIBED") {
           console.log(`[Realtime] ✅ Subscribed to obs-${obsToken}`);
+          // Request current visibility from dashboard
+          channel.send({
+            type: "broadcast",
+            event: "request-visibility",
+          });
+          // Request current custom elements from dashboard
+          channel.send({
+            type: "broadcast",
+            event: "request-custom-elements",
+          });
         }
         if (status === "CHANNEL_ERROR") {
           const msg = err instanceof Error ? err.message : String(err ?? "unknown");
