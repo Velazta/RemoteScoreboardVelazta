@@ -1,32 +1,33 @@
 "use client";
 
-import React, { useEffect, useState, useRef } from "react";
-import { Clock, Copy, Check, Play, Pause, RotateCcw, Plus, Volume2, Type, Palette, Trash2 } from "lucide-react";
+import React, { useEffect, useState, useRef, useSyncExternalStore } from "react";
+import { Clock, Copy, Check, Play, Pause, RotateCcw, Plus, Volume2, Type, Trash2 } from "lucide-react";
 import { useTimerStore } from "@/store/useTimerStore";
 import { useScoreboardStore } from "@/store/useScoreboardStore";
 import AnimatedScore from "./AnimatedScore";
 import { FontPicker } from "./FontPicker";
 import { TextStyleButton } from "./TextStyleButton";
 import { getTextFillStyle, getDropShadowFilter } from "@/lib/textStyleHelper";
+import { formatTime } from "@/lib/scoreboardHelpers";
 
 interface TimerSettingCardProps {
   onRemove?: () => void;
 }
 
+const EMPTY_SUBSCRIBE = () => () => {};
+
 export default function TimerSettingCard({ onRemove }: TimerSettingCardProps) {
   const { timer, updateTimer } = useTimerStore();
   const { obsToken } = useScoreboardStore();
   const [copied, setCopied] = useState(false);
-  const [origin, setOrigin] = useState("");
+  const origin = useSyncExternalStore(
+    EMPTY_SUBSCRIBE,
+    () => window.location.origin,
+    () => ""
+  );
   const [isEditing, setIsEditing] = useState(false);
   const [editValue, setEditValue] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      setOrigin(() => window.location.origin);
-    }
-  }, []);
 
   // Timer countdown ticker in dashboard
   useEffect(() => {
@@ -69,12 +70,6 @@ export default function TimerSettingCard({ onRemove }: TimerSettingCardProps) {
       remainingSeconds: timer.durationSeconds,
       isRunning: false,
     });
-  };
-
-  const formatTime = (totalSeconds: number) => {
-    const mins = Math.floor(totalSeconds / 60);
-    const secs = totalSeconds % 60;
-    return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
   };
 
   const handleEditSubmit = () => {
@@ -124,7 +119,7 @@ export default function TimerSettingCard({ onRemove }: TimerSettingCardProps) {
         {onRemove && (
           <button
             onClick={onRemove}
-            className="p-2 rounded-[8px] bg-[#242424] hover:bg-red-500/20 border border-white/10 hover:border-red-500/40 text-zinc-400 hover:text-red-400 transition-all cursor-pointer"
+            className="p-2 rounded-[8px] bg-[#242424] hover:bg-red-500/20 border border-white/10 hover:border-red-500/40 text-zinc-400 hover:text-red-400 transition-[color,background-color,border-color,transform] duration-150 cursor-pointer"
             title="Remove Timer"
           >
             <Trash2 className="w-4 h-4" />
@@ -157,9 +152,9 @@ export default function TimerSettingCard({ onRemove }: TimerSettingCardProps) {
               className="flex items-center gap-2 px-5 py-3 rounded-[8px] bg-[#0BE6C4] hover:bg-[#07c2a5] text-black font-semibold text-xs tracking-wider transition-colors cursor-pointer shrink-0 shadow-[0_0_15px_rgba(11,230,196,0.3)]"
             >
               {copied ? (
-                <><Check className="w-4 h-4" /><span>COPIED!</span></>
+                <><Check key="check" className="w-4 h-4 animate-icon-swap" /><span>COPIED!</span></>
               ) : (
-                <><Copy className="w-4 h-4" /><span>COPY LINK</span></>
+                <><Copy key="copy" className="w-4 h-4 animate-icon-swap" /><span>COPY LINK</span></>
               )}
             </button>
           </div>
@@ -199,7 +194,7 @@ export default function TimerSettingCard({ onRemove }: TimerSettingCardProps) {
           <div className="flex items-center gap-4">
             <button
               onClick={addOneMinute}
-              className="flex items-center gap-1.5 px-4 py-2.5 rounded-[8px] bg-[#242424] hover:bg-white/10 border border-white/10 text-white font-medium text-xs tracking-wide transition-all cursor-pointer"
+              className="flex items-center gap-1.5 px-4 py-2.5 rounded-[8px] bg-[#242424] hover:bg-white/10 border border-white/10 text-white font-medium text-xs tracking-wide transition-[color,background-color,border-color,transform] duration-150 cursor-pointer"
             >
               <Plus className="w-4 h-4 text-cyan-400" />
               <span>1 Min</span>
@@ -207,7 +202,7 @@ export default function TimerSettingCard({ onRemove }: TimerSettingCardProps) {
 
             <button
               onClick={toggleTimerRun}
-              className={`w-12 h-12 rounded-full flex items-center justify-center transition-all cursor-pointer shadow-lg ${
+              className={`w-12 h-12 rounded-full flex items-center justify-center transition-[color,background-color,border-color,transform] duration-150 cursor-pointer shadow-lg ${
                 timer.isRunning
                   ? "bg-amber-500 hover:bg-amber-600 text-black shadow-[0_0_20px_rgba(245,158,11,0.5)]"
                   : "bg-[#0BE6C4] hover:bg-[#07c2a5] text-black shadow-[0_0_20px_rgba(11,230,196,0.5)]"
@@ -218,7 +213,7 @@ export default function TimerSettingCard({ onRemove }: TimerSettingCardProps) {
 
             <button
               onClick={resetTimer}
-              className="p-3 rounded-[8px] bg-[#242424] hover:bg-white/10 border border-white/10 text-zinc-400 hover:text-white transition-all cursor-pointer"
+              className="p-3 rounded-[8px] bg-[#242424] hover:bg-white/10 border border-white/10 text-zinc-400 hover:text-white transition-[color,background-color,border-color,transform] duration-150 cursor-pointer"
               title="Reset Timer"
             >
               <RotateCcw className="w-4 h-4" />

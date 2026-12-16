@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useRef, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import {
   X,
@@ -37,6 +37,8 @@ interface TextStyleModalProps {
   previewFontFamily?: string;
 }
 
+const EMPTY_SUBSCRIBE = () => () => {};
+
 export function TextStyleModal({
   isOpen,
   onClose,
@@ -45,33 +47,39 @@ export function TextStyleModal({
   onSave,
   previewFontFamily = "Montserrat",
 }: TextStyleModalProps) {
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(
+    EMPTY_SUBSCRIBE,
+    () => true,
+    () => false
+  );
   const [config, setConfig] = useState<TextStyleConfig>(() =>
     parseTextStyle(initialValue)
   );
   const [activeStopId, setActiveStopId] = useState<string>("");
+  const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
+  const [originalValue, setOriginalValue] = useState<string>(() =>
+    typeof initialValue === "string" && initialValue
+      ? initialValue
+      : serializeTextStyle(parseTextStyle(initialValue))
+  );
   const gradientBarRef = useRef<HTMLDivElement>(null);
-  const originalValueRef = useRef<string>("");
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  // Sync internal state when modal opens
-  useEffect(() => {
+  // Sync internal state ONLY when modal transitions from closed -> open
+  if (isOpen !== prevIsOpen) {
+    setPrevIsOpen(isOpen);
     if (isOpen) {
       const parsed = parseTextStyle(initialValue);
       setConfig(parsed);
-      originalValueRef.current =
+      setOriginalValue(
         typeof initialValue === "string" && initialValue
           ? initialValue
-          : serializeTextStyle(parsed);
-
+          : serializeTextStyle(parsed)
+      );
       if (parsed.gradient.stops.length > 0) {
         setActiveStopId(parsed.gradient.stops[0].id);
       }
     }
-  }, [isOpen, initialValue]);
+  }
 
   if (!isOpen || !mounted) return null;
 
@@ -208,8 +216,8 @@ export function TextStyleModal({
 
   const handleCancel = () => {
     // Revert to original style before modal was opened
-    if (originalValueRef.current) {
-      onSave(originalValueRef.current);
+    if (originalValue) {
+      onSave(originalValue);
     }
     onClose();
   };
@@ -224,11 +232,11 @@ export function TextStyleModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[99999] flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-md animate-in fade-in duration-150 font-poppins"
+      className="fixed inset-0 z-[99999] flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-md animate-modal-backdrop font-poppins"
       onClick={handleDone}
     >
       <div
-        className="relative flex flex-col w-full max-w-xl max-h-[85vh] bg-[#141416] border border-white/20 rounded-[16px] shadow-2xl overflow-hidden text-white my-auto animate-in zoom-in-95 duration-150"
+        className="relative flex flex-col w-full max-w-xl max-h-[85vh] bg-[#141416] border border-white/20 rounded-[16px] shadow-2xl overflow-hidden text-white my-auto animate-modal-dialog"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header - Fixed Height & Non-Shrinking */}
@@ -294,7 +302,7 @@ export function TextStyleModal({
                 <button
                   type="button"
                   onClick={() => updateConfigAndNotify({ ...config, type: "solid" })}
-                  className={`px-3 py-1 rounded-[6px] text-xs font-semibold tracking-wide transition-all cursor-pointer ${
+                  className={`px-3 py-1 rounded-[6px] text-xs font-semibold tracking-wide transition-[color,background-color,border-color,transform] duration-150 cursor-pointer ${
                     config.type === "solid"
                       ? "bg-purple-600 text-white shadow-sm"
                       : "text-zinc-400 hover:text-white"
@@ -305,7 +313,7 @@ export function TextStyleModal({
                 <button
                   type="button"
                   onClick={() => updateConfigAndNotify({ ...config, type: "gradient" })}
-                  className={`px-3 py-1 rounded-[6px] text-xs font-semibold tracking-wide transition-all cursor-pointer ${
+                  className={`px-3 py-1 rounded-[6px] text-xs font-semibold tracking-wide transition-[color,background-color,border-color,transform] duration-150 cursor-pointer ${
                     config.type === "gradient"
                       ? "bg-purple-600 text-white shadow-sm"
                       : "text-zinc-400 hover:text-white"
@@ -477,7 +485,7 @@ export function TextStyleModal({
                         <div
                           key={stop.id}
                           onClick={() => setActiveStopId(stop.id)}
-                          className={`flex items-center gap-2.5 p-2 rounded-lg border transition-all ${
+                          className={`flex items-center gap-2.5 p-2 rounded-lg border transition-[color,background-color,border-color,transform] duration-150 ${
                             isSelected
                               ? "bg-purple-950/20 border-purple-500/50"
                               : "bg-[#111113] border-white/5 hover:border-white/10"
@@ -577,7 +585,7 @@ export function TextStyleModal({
                         key={p.name}
                         type="button"
                         onClick={() => handleApplyPreset(p.style)}
-                        className="flex items-center gap-2 p-2 rounded-lg bg-[#111113] hover:bg-[#202025] border border-white/5 hover:border-purple-500/40 text-left transition-all group cursor-pointer"
+                        className="flex items-center gap-2 p-2 rounded-lg bg-[#111113] hover:bg-[#202025] border border-white/5 hover:border-purple-500/40 text-left transition-[color,background-color,border-color,transform] duration-150 group cursor-pointer"
                       >
                         <div
                           className="w-5 h-5 rounded border border-white/20 shrink-0 shadow-sm"
@@ -621,7 +629,7 @@ export function TextStyleModal({
                 {config.shadows.map((shadow, index) => (
                   <div
                     key={shadow.id}
-                    className={`p-3.5 rounded-[12px] border transition-all ${
+                    className={`p-3.5 rounded-[12px] border transition-[color,background-color,border-color,opacity,transform] duration-150 ${
                       shadow.enabled
                         ? "bg-[#1B1B1F] border-white/10 shadow-sm"
                         : "bg-[#141416] border-white/5 opacity-60"
@@ -780,7 +788,7 @@ export function TextStyleModal({
             <button
               type="button"
               onClick={handleDone}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-semibold text-xs tracking-wider transition-all shadow-[0_0_15px_rgba(168,85,247,0.4)] cursor-pointer"
+              className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-semibold text-xs tracking-wider transition-[color,background-color,border-color,transform] duration-150 shadow-[0_0_15px_rgba(168,85,247,0.4)] cursor-pointer"
             >
               <Check className="w-4 h-4" />
               <span>Simpan Perubahan</span>

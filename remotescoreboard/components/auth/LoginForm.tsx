@@ -1,15 +1,23 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useSyncExternalStore } from "react";
 import { Mail, Lock, Check, Eye, EyeOff } from "lucide-react";
 import AvatarBadge from "./AvatarBadge";
 import { createClient } from "@/lib/supabase/client";
 import gsap from "gsap";
 
+const EMPTY_SUBSCRIBE = () => () => {};
+
 export default function LoginForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [rememberMe, setRememberMe] = useState(false);
+  const storedRememberMe = useSyncExternalStore(
+    EMPTY_SUBSCRIBE,
+    () => localStorage.getItem("remember_me") === "true",
+    () => false
+  );
+  const [rememberOverride, setRememberOverride] = useState<boolean | null>(null);
+  const rememberMe = rememberOverride ?? storedRememberMe;
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -18,14 +26,6 @@ export default function LoginForm() {
   const supabase = createClient();
 
   useEffect(() => {
-    // Check previously stored remember preference
-    if (typeof window !== "undefined") {
-      const stored = localStorage.getItem("remember_me");
-      if (stored === "true") {
-        setRememberMe(true);
-      }
-    }
-
     // Simple GSAP fade-in + slide-up animation
     if (formRef.current) {
       gsap.fromTo(
@@ -143,7 +143,7 @@ export default function LoginForm() {
               <input
                 type="checkbox"
                 checked={rememberMe}
-                onChange={(e) => setRememberMe(e.target.checked)}
+                onChange={(e) => setRememberOverride(e.target.checked)}
                 className="sr-only"
               />
               <div

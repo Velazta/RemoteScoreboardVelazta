@@ -5,6 +5,7 @@ import { useTimerStore } from "@/store/useTimerStore";
 import { useTimerRealtime } from "@/hooks/useTimerRealtime";
 import AnimatedScore from "@/components/dashboard/AnimatedScore";
 import { getTextFillStyle, getDropShadowFilter } from "@/lib/textStyleHelper";
+import { formatTime } from "@/lib/scoreboardHelpers";
 
 const CANVAS_H = 1080;
 
@@ -50,13 +51,6 @@ export default function ObsTimerPage({ params }: ObsTimerPageProps) {
     return () => clearInterval(interval);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timer.isRunning]);
-
-  // Format MM:SS
-  const formatTime = (totalSeconds: number) => {
-    const mins = Math.floor(totalSeconds / 60);
-    const secs = totalSeconds % 60;
-    return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
-  };
 
   const timerFontSize = `${(timer.fontSize / CANVAS_H) * 100}vh`;
 

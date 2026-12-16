@@ -1,5 +1,20 @@
 export type ElementKey = "team1_name" | "team1_score" | "team2_name" | "team2_score";
 export type TextAlignment = "left" | "center" | "right" | "justify";
+export type CustomElementType =
+  | "text"
+  | "image"
+  | "counter"
+  | "extra_team_name"
+  | "extra_team_score";
+
+export interface CustomElementMetadata {
+  label?: string;
+  min?: number;
+  max?: number | null;
+  showLabel?: boolean;
+  groupId?: string;
+  accentColor?: string;
+}
 
 export interface DbLayoutElement {
   id?: string;
@@ -41,7 +56,7 @@ export interface DbMatch {
   user_id: string;
   layout_id: string;
   obs_token: string;
-  status: "live" | "finished" | "paused";
+  status: "draft" | "live" | "archived" | "finished" | "paused";
   layouts?: DbLayout | DbLayout[];
   teams?: DbTeam[];
   custom_elements?: DbCustomElement[];
@@ -51,7 +66,7 @@ export interface DbMatch {
 export interface DbCustomElement {
   id: string;
   match_id: string;
-  type: "text" | "image";
+  type: CustomElementType;
   content: string;
   font_family?: string;
   custom_font_url?: string | null;
@@ -64,6 +79,7 @@ export interface DbCustomElement {
   align: TextAlignment;
   rotation?: number;
   is_locked?: boolean;
+  metadata?: CustomElementMetadata | null;
 }
 
 export interface DbMatchTimer {

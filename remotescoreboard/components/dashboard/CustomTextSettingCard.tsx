@@ -1,10 +1,11 @@
 "use client";
 
 import React from "react";
-import { Type, Lock, Unlock, AlignLeft, AlignCenter, AlignRight, AlignJustify, Trash2 } from "lucide-react";
+import { Type, Trash2 } from "lucide-react";
 import { FontPicker } from "./FontPicker";
 import { TextStyleButton } from "./TextStyleButton";
-import { useScoreboardStore, CustomElementState } from "@/store/useScoreboardStore";
+import { ElementPositionControls } from "./ElementPositionControls";
+import { useScoreboardStore, type CustomElementState } from "@/store/useScoreboardStore";
 
 interface CustomTextSettingCardProps {
   element: CustomElementState;
@@ -12,30 +13,22 @@ interface CustomTextSettingCardProps {
 }
 
 export default function CustomTextSettingCard({ element, index }: CustomTextSettingCardProps) {
-  const { updateCustomElement, deleteCustomElement, layout } = useScoreboardStore();
-
-  const handleAlignChange = (align: "left" | "center" | "right" | "justify") => {
-    updateCustomElement(element.id, { align });
-  };
-
-  const handleToggleLock = () => {
-    updateCustomElement(element.id, { isLocked: !element.isLocked });
-  };
+  const updateCustomElement = useScoreboardStore((s) => s.updateCustomElement);
+  const deleteCustomElement = useScoreboardStore((s) => s.deleteCustomElement);
+  const layoutId = useScoreboardStore((s) => s.layout.id);
 
   return (
     <div className="flex flex-col w-full bg-[#1A1A1A]/60 backdrop-blur-xl border border-white/10 rounded-[12px] p-6 shadow-lg space-y-5">
-      {/* Card Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <Type className="w-5 h-5 text-white drop-shadow-[0_0_8px_rgba(255,255,255,0.8)]" />
           <h3 className="font-montserrat font-medium text-lg text-white uppercase tracking-wider drop-shadow-[0_0_8px_rgba(255,255,255,0.6)]">
-            TEXT #{index + 1}
+            {element.metadata?.label || `TEXT #${index + 1}`}
           </h3>
         </div>
       </div>
 
       <div className="space-y-4 font-poppins">
-        {/* TEXT CONTENT */}
         <div>
           <label className="block text-[13px] font-medium text-white/80 mb-2 uppercase tracking-wider">
             TEXT
@@ -48,9 +41,7 @@ export default function CustomTextSettingCard({ element, index }: CustomTextSett
           />
         </div>
 
-        {/* FONT & COLOR ROW */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {/* FONT SELECT */}
           <FontPicker
             label="FONT"
             valueFontFamily={element.fontFamily || "Montserrat"}
@@ -58,10 +49,9 @@ export default function CustomTextSettingCard({ element, index }: CustomTextSett
             onChange={(fontFamily, customFontUrl) =>
               updateCustomElement(element.id, { fontFamily, customFontUrl: customFontUrl || null })
             }
-            layoutId={layout.id || "custom-text-fonts"}
+            layoutId={layoutId || "custom-text-fonts"}
           />
 
-          {/* COLOR & EFFECTS */}
           <TextStyleButton
             label="TEXT COLOR & EFFECTS"
             value={element.color || "#ffffff"}
@@ -70,7 +60,6 @@ export default function CustomTextSettingCard({ element, index }: CustomTextSett
           />
         </div>
 
-        {/* TEXT SIZE SLIDER */}
         <div>
           <div className="flex items-center justify-between mb-2">
             <label className="text-[13px] font-medium text-white/80 uppercase tracking-wider">
@@ -90,92 +79,25 @@ export default function CustomTextSettingCard({ element, index }: CustomTextSett
           />
         </div>
 
-        {/* TEXT LOCATION (X, Y, W, Align, Lock) */}
-        <div>
-          <label className="block text-[13px] font-medium text-white/80 mb-2 uppercase tracking-wider">
-            TEXT LOCATION
-          </label>
-          <div className="flex flex-wrap items-center gap-3">
-            {/* X */}
-            <div className="flex items-center gap-1.5 flex-1 min-w-[70px] bg-[#242424] border border-white/10 rounded-[8px] px-3 py-2">
-              <span className="text-xs font-bold text-cyan-400">X</span>
-              <input
-                type="number"
-                value={element.x}
-                onChange={(e) => updateCustomElement(element.id, { x: Number(e.target.value) })}
-                className="w-full bg-transparent text-sm text-white font-mono text-center focus:outline-none"
-              />
-            </div>
+        <ElementPositionControls
+          label="TEXT LOCATION"
+          x={element.x}
+          y={element.y}
+          width={element.width}
+          align={element.align}
+          isLocked={element.isLocked}
+          accentColor="#06b6d4"
+          onChangeX={(x) => updateCustomElement(element.id, { x })}
+          onChangeY={(y) => updateCustomElement(element.id, { y })}
+          onChangeWidth={(width) => updateCustomElement(element.id, { width })}
+          onChangeAlign={(align) => updateCustomElement(element.id, { align })}
+          onToggleLock={() => updateCustomElement(element.id, { isLocked: !element.isLocked })}
+        />
 
-            {/* Y */}
-            <div className="flex items-center gap-1.5 flex-1 min-w-[70px] bg-[#242424] border border-white/10 rounded-[8px] px-3 py-2">
-              <span className="text-xs font-bold text-cyan-400">Y</span>
-              <input
-                type="number"
-                value={element.y}
-                onChange={(e) => updateCustomElement(element.id, { y: Number(e.target.value) })}
-                className="w-full bg-transparent text-sm text-white font-mono text-center focus:outline-none"
-              />
-            </div>
-
-            {/* W */}
-            <div className="flex items-center gap-1.5 flex-1 min-w-[70px] bg-[#242424] border border-white/10 rounded-[8px] px-3 py-2">
-              <span className="text-xs font-bold text-cyan-400">W</span>
-              <input
-                type="number"
-                value={element.width}
-                onChange={(e) => updateCustomElement(element.id, { width: Number(e.target.value) })}
-                className="w-full bg-transparent text-sm text-white font-mono text-center focus:outline-none"
-              />
-            </div>
-
-            {/* ALIGNMENT */}
-            <div className="flex items-center bg-[#242424] border border-white/10 rounded-[8px] p-1 gap-1">
-              <button
-                onClick={() => handleAlignChange("left")}
-                className={`p-1.5 rounded transition-colors ${element.align === "left" ? "bg-cyan-500/20 text-cyan-400" : "text-zinc-400 hover:text-white"}`}
-              >
-                <AlignLeft className="w-4 h-4" />
-              </button>
-              <button
-                onClick={() => handleAlignChange("center")}
-                className={`p-1.5 rounded transition-colors ${element.align === "center" ? "bg-cyan-500/20 text-cyan-400" : "text-zinc-400 hover:text-white"}`}
-              >
-                <AlignCenter className="w-4 h-4" />
-              </button>
-              <button
-                onClick={() => handleAlignChange("right")}
-                className={`p-1.5 rounded transition-colors ${element.align === "right" ? "bg-cyan-500/20 text-cyan-400" : "text-zinc-400 hover:text-white"}`}
-              >
-                <AlignRight className="w-4 h-4" />
-              </button>
-              <button
-                onClick={() => handleAlignChange("justify")}
-                className={`p-1.5 rounded transition-colors ${element.align === "justify" ? "bg-cyan-500/20 text-cyan-400" : "text-zinc-400 hover:text-white"}`}
-              >
-                <AlignJustify className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* LOCK TOGGLE */}
-            <button
-              onClick={handleToggleLock}
-              className={`p-2.5 rounded-[8px] border transition-colors ${
-                element.isLocked
-                  ? "bg-amber-500/10 border-amber-500/40 text-amber-400"
-                  : "bg-[#242424] border-white/10 text-zinc-400 hover:text-white"
-              }`}
-              title={element.isLocked ? "Unlock Element" : "Lock Element"}
-            >
-              {element.isLocked ? <Lock className="w-4 h-4" /> : <Unlock className="w-4 h-4" />}
-            </button>
-          </div>
-        </div>
-
-        {/* DELETE BUTTON */}
         <button
+          type="button"
           onClick={() => deleteCustomElement(element.id)}
-          className="w-full py-3 mt-2 rounded-[8px] border border-red-500/40 hover:border-red-500 bg-red-500/10 hover:bg-red-500/20 text-red-400 font-medium text-sm transition-all duration-150 cursor-pointer flex items-center justify-center gap-2"
+          className="w-full py-3 mt-2 rounded-[8px] border border-red-500/40 hover:border-red-500 bg-red-500/10 hover:bg-red-500/20 text-red-400 font-medium text-sm transition-[color,background-color,border-color,transform] duration-150 cursor-pointer flex items-center justify-center gap-2"
         >
           <Trash2 className="w-4 h-4" />
           <span>Delete</span>

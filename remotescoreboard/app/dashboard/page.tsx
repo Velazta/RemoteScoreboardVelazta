@@ -19,11 +19,11 @@ export default function DashboardPage() {
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (containerRef.current) {
+    if (containerRef.current && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       gsap.fromTo(
         containerRef.current.children,
-        { opacity: 0, y: 30 },
-        { opacity: 1, y: 0, duration: 0.8, stagger: 0.15, ease: "power3.out" }
+        { opacity: 0, y: 12 },
+        { opacity: 1, y: 0, duration: 0.24, stagger: 0.04, ease: "power3.out" }
       );
     }
   }, []);

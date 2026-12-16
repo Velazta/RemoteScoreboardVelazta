@@ -1,46 +1,49 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useMemo } from "react";
 import {
   Type,
-  UploadCloud,
   AlignLeft,
   AlignCenter,
   AlignRight,
   AlignJustify,
   Lock,
   Unlock,
-  Loader2,
-  Check,
+  Image as ImageIcon,
 } from "lucide-react";
 import { FontPicker } from "./FontPicker";
 import { TextStyleButton } from "./TextStyleButton";
+import StyleGroupBoard from "./StyleGroupBoard";
+import CustomImageSettingCard from "./CustomImageSettingCard";
 import { useScoreboardStore } from "@/store/useScoreboardStore";
-import { ElementKey, TextAlignment } from "@/types/database";
+import type { ElementKey, TextAlignment } from "@/types/database";
+
+const FOCUS_RING =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 focus-visible:ring-offset-1 focus-visible:ring-offset-[#161618]";
 
 export default function LayoutCustomization() {
-  const {
-    layout,
-    team1,
-    team2,
-    elements,
-    setTeamNameSize,
-    setScoreSize,
-    setTeamColor,
-    setNameFont,
-    setScoreFont,
-    setElementPosition,
-  } = useScoreboardStore();
+  const layout = useScoreboardStore((s) => s.layout);
+  const team1NameColor = useScoreboardStore((s) => s.team1.nameColor);
+  const team1ScoreColor = useScoreboardStore((s) => s.team1.scoreColor);
+  const elements = useScoreboardStore((s) => s.elements);
+  const customElements = useScoreboardStore((s) => s.customElements);
+  const setTeamNameSize = useScoreboardStore((s) => s.setTeamNameSize);
+  const setScoreSize = useScoreboardStore((s) => s.setScoreSize);
+  const setTeamColor = useScoreboardStore((s) => s.setTeamColor);
+  const setNameFont = useScoreboardStore((s) => s.setNameFont);
+  const setScoreFont = useScoreboardStore((s) => s.setScoreFont);
+  const setElementPosition = useScoreboardStore((s) => s.setElementPosition);
+
+  const imageOverlays = useMemo(
+    () => customElements.filter((el) => el.type === "image"),
+    [customElements]
+  );
 
   const handleAlignChange = (key: ElementKey, align: TextAlignment) => {
     setElementPosition(key, { align });
   };
 
-  const handlePosChange = (
-    key: ElementKey,
-    field: "x" | "y" | "width",
-    val: string
-  ) => {
+  const handlePosChange = (key: ElementKey, field: "x" | "y" | "width", val: string) => {
     const num = Number(val) || 0;
     setElementPosition(key, { [field]: num });
   };
@@ -51,16 +54,19 @@ export default function LayoutCustomization() {
 
   return (
     <div className="flex flex-col w-full gap-6">
-      {/* Font Settings Card */}
-      <div className="flex flex-col w-full bg-[#1A1A1A]/60 backdrop-blur-xl border border-white/10 rounded-[12px] p-6 shadow-lg">
-        <div className="flex items-center gap-3 mb-6">
-          <Type className="w-6 h-6 text-white drop-shadow-[0_0_8px_rgba(255,255,255,0.8)]" />
-          <h3 className="font-montserrat font-medium text-lg text-white tracking-wide drop-shadow-[0_0_8px_rgba(255,255,255,0.6)]">
-            Font Settings
+      {/* Default Team 1 & Team 2 Shared Styling + Positioning */}
+      <section
+        aria-label="Team 1 and Team 2 Font Settings"
+        className="flex flex-col w-full bg-[#161618] border border-white/10 rounded-[12px] overflow-hidden"
+      >
+        <div className="flex items-center gap-3 px-5 py-4 bg-[#1C1C20] border-b border-white/10">
+          <Type className="w-5 h-5 text-purple-400 shrink-0" aria-hidden="true" />
+          <h3 className="font-montserrat font-semibold text-base text-white tracking-wide uppercase">
+            Team 1 &amp; Team 2 Styling
           </h3>
         </div>
 
-        <div className="space-y-6 font-montserrat">
+        <div className="p-5 sm:p-6 space-y-6 font-poppins">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <FontPicker
               label="Team Name Font"
@@ -78,47 +84,58 @@ export default function LayoutCustomization() {
             />
           </div>
 
-          {/* Sliders */}
-          <div className="space-y-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <div className="flex justify-between items-center mb-2">
-                <label className="text-[14px] font-medium text-white uppercase tracking-wider">
-                  TEAM NAME SIZE
+                <label
+                  htmlFor="team-name-size-slider"
+                  className="text-xs font-semibold text-zinc-300 uppercase tracking-wider"
+                >
+                  Team Name Size
                 </label>
-                <span className="text-xs text-white">{layout.teamNameSize}px</span>
+                <span className="text-xs font-mono tabular-nums text-purple-300 bg-purple-950/50 px-2 py-0.5 rounded border border-purple-500/30">
+                  {layout.teamNameSize}px
+                </span>
               </div>
               <input
+                id="team-name-size-slider"
                 type="range"
                 min="10"
                 max="200"
                 value={layout.teamNameSize}
                 onChange={(e) => setTeamNameSize(Number(e.target.value))}
-                className="w-full h-1.5 bg-[#333] rounded-lg appearance-none cursor-pointer accent-[#a855f7]"
+                className="w-full h-2 bg-[#242428] rounded-lg appearance-none cursor-pointer accent-[#a855f7]"
               />
             </div>
+
             <div>
               <div className="flex justify-between items-center mb-2">
-                <label className="text-[14px] font-medium text-white uppercase tracking-wider">
-                  SCORE SIZE
+                <label
+                  htmlFor="score-size-slider"
+                  className="text-xs font-semibold text-zinc-300 uppercase tracking-wider"
+                >
+                  Score Size
                 </label>
-                <span className="text-xs text-white">{layout.scoreSize}px</span>
+                <span className="text-xs font-mono tabular-nums text-purple-300 bg-purple-950/50 px-2 py-0.5 rounded border border-purple-500/30">
+                  {layout.scoreSize}px
+                </span>
               </div>
               <input
+                id="score-size-slider"
                 type="range"
                 min="10"
                 max="200"
                 value={layout.scoreSize}
                 onChange={(e) => setScoreSize(Number(e.target.value))}
-                className="w-full h-1.5 bg-[#333] rounded-lg appearance-none cursor-pointer accent-[#a855f7]"
+                className="w-full h-2 bg-[#242428] rounded-lg appearance-none cursor-pointer accent-[#a855f7]"
               />
             </div>
           </div>
 
-          {/* Color & Effects Pickers */}
           <div className="flex flex-col sm:flex-row items-center gap-4 w-full">
             <TextStyleButton
               label="TEAM NAME COLOR & EFFECTS"
-              value={team1.nameColor || "#ffffff"}
+              value={team1NameColor || "#ffffff"}
               onChange={(newStyle) => {
                 setTeamColor("team1", "name", newStyle);
                 setTeamColor("team2", "name", newStyle);
@@ -127,7 +144,7 @@ export default function LayoutCustomization() {
             />
             <TextStyleButton
               label="SCORE COLOR & EFFECTS"
-              value={team1.scoreColor || "#ffffff"}
+              value={team1ScoreColor || "#ffffff"}
               onChange={(newStyle) => {
                 setTeamColor("team1", "score", newStyle);
                 setTeamColor("team2", "score", newStyle);
@@ -135,139 +152,179 @@ export default function LayoutCustomization() {
               previewFontFamily={layout.scoreFontFamily || "Montserrat"}
             />
           </div>
-        </div>
-      </div>
 
-      {/* Element Positioning Card */}
-      <div className="flex flex-col w-full bg-[#1A1A1A]/60 backdrop-blur-xl border border-white/10 rounded-[12px] p-6 shadow-lg">
-        <div className="flex items-center gap-3 mb-6">
-          <Type className="w-6 h-6 text-white drop-shadow-[0_0_8px_rgba(255,255,255,0.8)]" />
-          <h3 className="font-montserrat font-medium text-lg text-white tracking-wide drop-shadow-[0_0_8px_rgba(255,255,255,0.6)]">
-            Element Positioning
-          </h3>
-        </div>
+          {/* Core Element Positioning inside the same unified Team 1 & 2 card */}
+          <div className="pt-4 border-t border-white/10">
+            <div className="text-[11px] font-montserrat font-semibold uppercase tracking-wider text-zinc-400 mb-2">
+              Core Element Positions
+            </div>
+            <div className="divide-y divide-white/10">
+              {(["team1_name", "team1_score", "team2_name", "team2_score"] as ElementKey[]).map(
+                (key) => {
+                  const el = elements[key];
+                  const isLocked = !!el.isLocked;
+                  const isTeam1 = key.startsWith("team1");
+                  const accentColor = isTeam1 ? "#a855f7" : "#eab308";
+                  const labelText = key.replace("_", " ").toUpperCase();
 
-        <div className="space-y-6 font-montserrat">
-          {(["team1_name", "team1_score", "team2_name", "team2_score"] as ElementKey[]).map(
-            (key) => {
-              const el = elements[key];
-              const isLocked = !!el.isLocked;
-              const isTeam1 = key.startsWith("team1");
-              const accentColor = isTeam1 ? "#a855f7" : "#eab308";
-              const labelText = key.replace("_", " ").toUpperCase();
-
-              return (
-                <div
-                  key={key}
-                  className="flex flex-col sm:flex-row sm:items-center justify-between w-full gap-4"
-                >
-                  <div className="w-36 flex items-center gap-2">
-                    <span className="text-[11px] font-medium text-zinc-300 uppercase tracking-wider">
-                      {labelText}
-                    </span>
-                    {isLocked && (
-                      <span className="text-[10px] text-amber-400 font-semibold px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/20">
-                        LOCKED
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-3 flex-1 sm:ml-4">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold" style={{ color: accentColor }}>
-                        X
-                      </span>
-                      <input
-                        type="number"
-                        value={el.x}
-                        disabled={isLocked}
-                        onChange={(e) => handlePosChange(key, "x", e.target.value)}
-                        className="w-16 sm:w-20 rounded-[6px] bg-[#242424] border border-white/10 px-2 py-1.5 text-center text-sm text-white focus:outline-none focus:border-white/30 min-w-0 disabled:opacity-40 disabled:cursor-not-allowed transition-opacity"
-                      />
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold" style={{ color: accentColor }}>
-                        Y
-                      </span>
-                      <input
-                        type="number"
-                        value={el.y}
-                        disabled={isLocked}
-                        onChange={(e) => handlePosChange(key, "y", e.target.value)}
-                        className="w-16 sm:w-20 rounded-[6px] bg-[#242424] border border-white/10 px-2 py-1.5 text-center text-sm text-white focus:outline-none focus:border-white/30 min-w-0 disabled:opacity-40 disabled:cursor-not-allowed transition-opacity"
-                      />
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold" style={{ color: accentColor }}>
-                        W
-                      </span>
-                      <input
-                        type="number"
-                        value={el.width}
-                        disabled={isLocked}
-                        onChange={(e) => handlePosChange(key, "width", e.target.value)}
-                        className="w-16 sm:w-20 rounded-[6px] bg-[#242424] border border-white/10 px-2 py-1.5 text-center text-sm text-white focus:outline-none focus:border-white/30 min-w-0 disabled:opacity-40 disabled:cursor-not-allowed transition-opacity"
-                      />
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-4 justify-between sm:justify-start w-full sm:w-auto">
-                    <div className="flex items-center rounded-[6px] bg-[#242424] border border-white/10 p-1">
-                      {(["left", "center", "right", "justify"] as TextAlignment[]).map(
-                        (alignType) => {
-                          const isActive = el.align === alignType;
-                          const IconComp =
-                            alignType === "left"
-                              ? AlignLeft
-                              : alignType === "center"
-                              ? AlignCenter
-                              : alignType === "right"
-                              ? AlignRight
-                              : AlignJustify;
-
-                          return (
-                            <button
-                              key={alignType}
-                              type="button"
-                              disabled={isLocked}
-                              onClick={() => handleAlignChange(key, alignType)}
-                              className={`p-1.5 rounded-[4px] transition-colors ${
-                                isLocked ? "opacity-40 cursor-not-allowed" : ""
-                              } ${
-                                isActive
-                                  ? isTeam1
-                                    ? "bg-[#a855f7] text-white"
-                                    : "bg-[#eab308] text-[#1a1a1a]"
-                                  : "text-zinc-400 hover:text-white"
-                              }`}
-                            >
-                              <IconComp className="w-4 h-4" />
-                            </button>
-                          );
-                        }
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleLock(key)}
-                      title={isLocked ? "Unlock position" : "Lock position"}
-                      className={`p-2 rounded-[6px] border transition-all cursor-pointer ${
-                        isLocked
-                          ? "bg-amber-500/20 text-amber-400 border-amber-500/40 hover:bg-amber-500/30"
-                          : "bg-[#242424] text-zinc-400 border-white/10 hover:text-white hover:border-white/25"
-                      }`}
+                  return (
+                    <div
+                      key={key}
+                      className="flex flex-col lg:flex-row lg:items-center justify-between w-full gap-3 py-3.5 first:pt-1 last:pb-0"
                     >
-                      {isLocked ? (
-                        <Lock className="w-4 h-4" />
-                      ) : (
-                        <Unlock className="w-4 h-4" />
-                      )}
-                    </button>
-                  </div>
-                </div>
-              );
-            }
-          )}
+                      <div className="lg:w-44 flex items-center gap-2 shrink-0">
+                        <span
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: accentColor }}
+                          aria-hidden="true"
+                        />
+                        <span className="text-xs font-montserrat font-semibold text-zinc-200 uppercase tracking-wider">
+                          {labelText}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2 flex-1 min-w-0">
+                        <div className="flex items-center gap-1.5 bg-[#242428] border border-white/10 rounded-[8px] px-2.5 py-2 min-w-0">
+                          <label
+                            htmlFor={`${key}-x`}
+                            className="text-xs font-bold shrink-0"
+                            style={{ color: accentColor }}
+                          >
+                            X
+                          </label>
+                          <input
+                            id={`${key}-x`}
+                            type="number"
+                            inputMode="numeric"
+                            value={el.x}
+                            disabled={isLocked}
+                            onChange={(e) => handlePosChange(key, "x", e.target.value)}
+                            className={`w-full min-w-0 bg-transparent text-center text-sm text-white font-mono tabular-nums disabled:opacity-40 disabled:cursor-not-allowed ${FOCUS_RING}`}
+                          />
+                        </div>
+
+                        <div className="flex items-center gap-1.5 bg-[#242428] border border-white/10 rounded-[8px] px-2.5 py-2 min-w-0">
+                          <label
+                            htmlFor={`${key}-y`}
+                            className="text-xs font-bold shrink-0"
+                            style={{ color: accentColor }}
+                          >
+                            Y
+                          </label>
+                          <input
+                            id={`${key}-y`}
+                            type="number"
+                            inputMode="numeric"
+                            value={el.y}
+                            disabled={isLocked}
+                            onChange={(e) => handlePosChange(key, "y", e.target.value)}
+                            className={`w-full min-w-0 bg-transparent text-center text-sm text-white font-mono tabular-nums disabled:opacity-40 disabled:cursor-not-allowed ${FOCUS_RING}`}
+                          />
+                        </div>
+
+                        <div className="flex items-center gap-1.5 bg-[#242428] border border-white/10 rounded-[8px] px-2.5 py-2 min-w-0">
+                          <label
+                            htmlFor={`${key}-w`}
+                            className="text-xs font-bold shrink-0"
+                            style={{ color: accentColor }}
+                          >
+                            W
+                          </label>
+                          <input
+                            id={`${key}-w`}
+                            type="number"
+                            inputMode="numeric"
+                            value={el.width}
+                            disabled={isLocked}
+                            onChange={(e) => handlePosChange(key, "width", e.target.value)}
+                            className={`w-full min-w-0 bg-transparent text-center text-sm text-white font-mono tabular-nums disabled:opacity-40 disabled:cursor-not-allowed ${FOCUS_RING}`}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between lg:justify-end gap-2 shrink-0">
+                        <div className="flex items-center rounded-[8px] bg-[#242428] border border-white/10 p-1 gap-0.5">
+                          {(["left", "center", "right", "justify"] as TextAlignment[]).map(
+                            (alignType) => {
+                              const isActive = el.align === alignType;
+                              const IconComp =
+                                alignType === "left"
+                                  ? AlignLeft
+                                  : alignType === "center"
+                                  ? AlignCenter
+                                  : alignType === "right"
+                                  ? AlignRight
+                                  : AlignJustify;
+
+                              return (
+                                <button
+                                  key={alignType}
+                                  type="button"
+                                  disabled={isLocked}
+                                  aria-label={`Align ${alignType} for ${labelText}`}
+                                  aria-pressed={isActive}
+                                  onClick={() => handleAlignChange(key, alignType)}
+                                  className={`min-h-[32px] min-w-[32px] flex items-center justify-center rounded-[5px] transition-colors cursor-pointer ${
+                                    isLocked ? "opacity-40 cursor-not-allowed" : ""
+                                  } ${
+                                    isActive
+                                      ? isTeam1
+                                        ? "bg-[#a855f7] text-white"
+                                        : "bg-[#eab308] text-[#141416]"
+                                      : "text-zinc-400 hover:text-white"
+                                  } ${FOCUS_RING}`}
+                                >
+                                  <IconComp className="w-4 h-4" aria-hidden="true" />
+                                </button>
+                              );
+                            }
+                          )}
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => handleToggleLock(key)}
+                          aria-label={isLocked ? `Unlock ${labelText}` : `Lock ${labelText}`}
+                          title={isLocked ? "Unlock position" : "Lock position"}
+                          className={`min-h-[38px] min-w-[38px] flex items-center justify-center rounded-[8px] border transition-colors cursor-pointer ${
+                            isLocked
+                              ? "bg-amber-500/15 text-amber-300 border-amber-400/50"
+                              : "bg-[#242428] text-zinc-300 border-white/10 hover:text-white"
+                          } ${FOCUS_RING}`}
+                        >
+                          {isLocked ? (
+                            <Lock className="w-4 h-4" aria-hidden="true" />
+                          ) : (
+                            <Unlock className="w-4 h-4" aria-hidden="true" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                }
+              )}
+            </div>
+          </div>
         </div>
-      </div>
+      </section>
+
+      {/* Drag-to-Group Unified Style Board for Dynamic Counters, Custom Texts & Extra Teams */}
+      <StyleGroupBoard />
+
+      {/* Custom Image Overlays (created from Live Match Control; styled & positioned here) */}
+      {imageOverlays.length > 0 ? (
+        <div className="flex flex-col w-full space-y-4 pt-2">
+          <div className="flex items-center gap-2">
+            <ImageIcon className="w-5 h-5 text-amber-400" aria-hidden="true" />
+            <h3 className="font-montserrat font-semibold text-sm uppercase tracking-wider text-zinc-200">
+              Image Overlays ({imageOverlays.length})
+            </h3>
+          </div>
+          {imageOverlays.map((el, index) => (
+            <CustomImageSettingCard key={el.id} element={el} index={index} />
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -1,6 +1,14 @@
 import { createClient } from "./client";
 import { TeamState, LayoutConfigState, ElementPositionState } from "@/store/useScoreboardStore";
-import { DbMatch, DbLayout, DbTeam, DbLayoutElement, ElementKey, DbMatchTimer } from "@/types/database";
+import {
+  DbMatch,
+  DbLayout,
+  DbTeam,
+  DbLayoutElement,
+  DbCustomElement,
+  ElementKey,
+  DbMatchTimer,
+} from "@/types/database";
 
 const supabase = createClient();
 
@@ -191,7 +199,7 @@ export async function getOrCreateInitialMatch() {
           scoreSize: layoutData?.score_font_size ?? 90,
         },
         elements: elementsMap,
-        customElements: (match.custom_elements ?? []).map((el: any) => ({
+        customElements: (match.custom_elements ?? []).map((el) => ({
           id: el.id,
           matchId: el.match_id,
           type: el.type,
@@ -207,6 +215,7 @@ export async function getOrCreateInitialMatch() {
           align: el.align,
           rotation: el.rotation,
           isLocked: el.is_locked,
+          metadata: el.metadata ?? {},
         })),
         timer: {
           timerToken: timerToken || match.obs_token,
@@ -465,7 +474,7 @@ export async function getMatchByObsToken(obsToken: string) {
       scoreSize: layoutData?.score_font_size ?? 90,
     },
     elements: elementsMap,
-    customElements: (matchData.custom_elements ?? []).map((el: any) => ({
+    customElements: ((matchData.custom_elements ?? []) as DbCustomElement[]).map((el) => ({
       id: el.id,
       matchId: el.match_id,
       type: el.type,
@@ -481,6 +490,7 @@ export async function getMatchByObsToken(obsToken: string) {
       align: el.align,
       rotation: el.rotation,
       isLocked: el.is_locked,
+      metadata: el.metadata ?? {},
     })),
   };
 }

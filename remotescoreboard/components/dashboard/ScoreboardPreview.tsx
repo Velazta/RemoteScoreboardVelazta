@@ -6,6 +6,7 @@ import { useScoreboardStore } from "@/store/useScoreboardStore";
 import { uploadBackgroundImage, injectFontFace } from "@/lib/supabase/storage";
 import type { ElementKey } from "@/types/database";
 import { getTextFillStyle, getDropShadowFilter } from "@/lib/textStyleHelper";
+import { parseCounterValue } from "@/lib/scoreboardHelpers";
 import AnimatedScore from "./AnimatedScore";
 import AnimatedTeamName from "./AnimatedTeamName";
 
@@ -14,6 +15,7 @@ import AnimatedTeamName from "./AnimatedTeamName";
 // ---------------------------------------------------------------------------
 const CANVAS_W = 1920;
 const CANVAS_H = 1080;
+const SNAP_THRESHOLD = 10;
 
 type ElementMeta = {
   key: ElementKey;
@@ -146,18 +148,18 @@ export default function ScoreboardPreview() {
   const [scale, setScale]             = useState(1);
   const [draggingKey, setDraggingKey] = useState<ElementKey | null>(null);
   const [draggingCustomId, setDraggingCustomId] = useState<string | null>(null);
+  const [snapGuides, setSnapGuides] = useState({ vertical: false, horizontal: false });
 
-  const {
-    layout,
-    team1,
-    team2,
-    elements,
-    customElements,
-    isElementsVisible,
-    setBackgroundImageUrl,
-    setElementPosition,
-    updateCustomElement,
-  } = useScoreboardStore();
+  const layout = useScoreboardStore((s) => s.layout);
+  const team1 = useScoreboardStore((s) => s.team1);
+  const team2 = useScoreboardStore((s) => s.team2);
+  const elements = useScoreboardStore((s) => s.elements);
+  const customElements = useScoreboardStore((s) => s.customElements);
+  const animationConfig = useScoreboardStore((s) => s.animationConfig);
+  const isElementsVisible = useScoreboardStore((s) => s.isElementsVisible);
+  const setBackgroundImageUrl = useScoreboardStore((s) => s.setBackgroundImageUrl);
+  const setElementPosition = useScoreboardStore((s) => s.setElementPosition);
+  const updateCustomElement = useScoreboardStore((s) => s.updateCustomElement);
 
   // Inject font whenever it changes
   useEffect(() => {
@@ -196,13 +198,35 @@ export default function ScoreboardPreview() {
       if (!rect) return;
       const rawX = (e.clientX - rect.left) / scale;
       const rawY = (e.clientY - rect.top)  / scale;
-      const x = clamp(Math.round(rawX - dragOffsetRef.current.x), CANVAS_W);
-      const y = clamp(Math.round(rawY - dragOffsetRef.current.y), CANVAS_H);
+      let x = clamp(Math.round(rawX - dragOffsetRef.current.x), CANVAS_W);
+      let y = clamp(Math.round(rawY - dragOffsetRef.current.y), CANVAS_H);
+
+      const width = useScoreboardStore.getState().elements[draggingKey]?.width ?? 0;
+      let snappedV = false;
+      let snappedH = false;
+
+      if (!e.shiftKey) {
+        if (Math.abs(x + width / 2 - CANVAS_W / 2) <= SNAP_THRESHOLD) {
+          x = clamp(Math.round(CANVAS_W / 2 - width / 2), CANVAS_W);
+          snappedV = true;
+        }
+        if (Math.abs(y - CANVAS_H / 2) <= SNAP_THRESHOLD) {
+          y = CANVAS_H / 2;
+          snappedH = true;
+        }
+      }
+
+      setSnapGuides((prev) =>
+        prev.vertical === snappedV && prev.horizontal === snappedH
+          ? prev
+          : { vertical: snappedV, horizontal: snappedH }
+      );
       setElementPosition(draggingKey, { x, y });
     };
 
     const handleUp = () => {
       setDraggingKey(null);
+      setSnapGuides({ vertical: false, horizontal: false });
       document.body.style.userSelect  = "";
       document.body.style.cursor      = "";
     };
@@ -228,13 +252,36 @@ export default function ScoreboardPreview() {
       if (!rect) return;
       const rawX = (e.clientX - rect.left) / scale;
       const rawY = (e.clientY - rect.top)  / scale;
-      const x = clamp(Math.round(rawX - dragOffsetRef.current.x), CANVAS_W);
-      const y = clamp(Math.round(rawY - dragOffsetRef.current.y), CANVAS_H);
+      let x = clamp(Math.round(rawX - dragOffsetRef.current.x), CANVAS_W);
+      let y = clamp(Math.round(rawY - dragOffsetRef.current.y), CANVAS_H);
+
+      const width =
+        useScoreboardStore.getState().customElements.find((c) => c.id === draggingCustomId)?.width ?? 0;
+      let snappedV = false;
+      let snappedH = false;
+
+      if (!e.shiftKey) {
+        if (Math.abs(x + width / 2 - CANVAS_W / 2) <= SNAP_THRESHOLD) {
+          x = clamp(Math.round(CANVAS_W / 2 - width / 2), CANVAS_W);
+          snappedV = true;
+        }
+        if (Math.abs(y - CANVAS_H / 2) <= SNAP_THRESHOLD) {
+          y = CANVAS_H / 2;
+          snappedH = true;
+        }
+      }
+
+      setSnapGuides((prev) =>
+        prev.vertical === snappedV && prev.horizontal === snappedH
+          ? prev
+          : { vertical: snappedV, horizontal: snappedH }
+      );
       updateCustomElement(draggingCustomId, { x, y });
     };
 
     const handleUp = () => {
       setDraggingCustomId(null);
+      setSnapGuides({ vertical: false, horizontal: false });
       document.body.style.userSelect  = "";
       document.body.style.cursor      = "";
     };
@@ -251,7 +298,7 @@ export default function ScoreboardPreview() {
 
   const handlePointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>, key: ElementKey) => {
-      if (elements[key]?.isLocked) return;
+      if (useScoreboardStore.getState().elements[key]?.isLocked) return;
       e.preventDefault();
       e.stopPropagation();
       const rect = e.currentTarget.getBoundingClientRect();
@@ -261,12 +308,12 @@ export default function ScoreboardPreview() {
       };
       setDraggingKey(key);
     },
-    [scale, elements]
+    [scale]
   );
 
   const handleCustomPointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>, id: string) => {
-      const el = customElements.find((c) => c.id === id);
+      const el = useScoreboardStore.getState().customElements.find((c) => c.id === id);
       if (el?.isLocked) return;
       e.preventDefault();
       e.stopPropagation();
@@ -277,7 +324,7 @@ export default function ScoreboardPreview() {
       };
       setDraggingCustomId(id);
     },
-    [scale, customElements]
+    [scale]
   );
 
   // ---- file upload helpers ----
@@ -317,10 +364,45 @@ export default function ScoreboardPreview() {
     key === "team1_score" || key === "team2_score" ? (layout.scoreFontFamily || "Montserrat") : (layout.nameFontFamily || "Montserrat");
 
   const getContent = (key: ElementKey) => {
-    if (key === "team1_name")  return <AnimatedTeamName value={team1.name || "TEAM 1"} align={elements[key].align as "left" | "center" | "right"} style={getTextFillStyle(team1.nameColor)} />;
-    if (key === "team2_name")  return <AnimatedTeamName value={team2.name || "TEAM 2"} align={elements[key].align as "left" | "center" | "right"} style={getTextFillStyle(team2.nameColor)} />;
-    if (key === "team1_score") return <AnimatedScore value={team1.score} align={elements[key].align as "left" | "center" | "right"} style={getTextFillStyle(team1.scoreColor)} />;
-    return <AnimatedScore value={team2.score} align={elements[key].align as "left" | "center" | "right"} style={getTextFillStyle(team2.scoreColor)} />;
+    if (key === "team1_name")
+      return (
+        <AnimatedTeamName
+          value={team1.name || "TEAM 1"}
+          align={elements[key].align}
+          preset={animationConfig.teamName}
+          speed={animationConfig.speed}
+          style={getTextFillStyle(team1.nameColor)}
+        />
+      );
+    if (key === "team2_name")
+      return (
+        <AnimatedTeamName
+          value={team2.name || "TEAM 2"}
+          align={elements[key].align}
+          preset={animationConfig.teamName}
+          speed={animationConfig.speed}
+          style={getTextFillStyle(team2.nameColor)}
+        />
+      );
+    if (key === "team1_score")
+      return (
+        <AnimatedScore
+          value={team1.score}
+          align={elements[key].align}
+          preset={animationConfig.score}
+          speed={animationConfig.speed}
+          style={getTextFillStyle(team1.scoreColor)}
+        />
+      );
+    return (
+      <AnimatedScore
+        value={team2.score}
+        align={elements[key].align}
+        preset={animationConfig.score}
+        speed={animationConfig.speed}
+        style={getTextFillStyle(team2.scoreColor)}
+      />
+    );
   };
 
   const getColor = (key: ElementKey): string => {
@@ -436,17 +518,32 @@ export default function ScoreboardPreview() {
               </DraggableElement>
             ))}
 
-            {/* Custom Elements (Text+ & Image) */}
+            {/* Custom Elements (Text+, Image, Counter, Extra Team) */}
             {customElements.map((el) => {
               const isLocked = !!el.isLocked;
               const isDragging = draggingCustomId === el.id;
-              const accent = el.type === "text" ? "#06b6d4" : "#eab308";
+              const isImage = el.type === "image";
+              const isCounter = el.type === "counter" || el.type === "extra_team_score";
+              const isExtraTeamName = el.type === "extra_team_name";
+              const accent =
+                el.metadata?.accentColor ||
+                (el.type === "counter"
+                  ? "#06b6d4"
+                  : el.type === "extra_team_name" || el.type === "extra_team_score"
+                  ? "#10b981"
+                  : el.type === "text"
+                  ? "#06b6d4"
+                  : "#eab308");
+              const textFill = !isImage ? getTextFillStyle(el.color) : undefined;
+              const counterValue = isCounter
+                ? parseCounterValue(el.content, el.metadata?.min, el.metadata?.max)
+                : 0;
 
               return (
                 <div
                   key={el.id}
                   onPointerDown={(e) => handleCustomPointerDown(e, el.id)}
-                  className={`absolute select-none flex items-center ${el.type === 'text' ? 'whitespace-pre-wrap' : 'whitespace-nowrap'}`}
+                  className={`absolute select-none flex items-center ${el.type === "text" ? "whitespace-pre-wrap" : "whitespace-nowrap"}`}
                   style={{
                     left: el.x,
                     top: el.y,
@@ -455,7 +552,7 @@ export default function ScoreboardPreview() {
                     fontFamily: el.fontFamily || "Montserrat",
                     fontSize: `${el.fontSize || 40}px`,
                     fontWeight: 700,
-                    filter: el.type === "text" ? getDropShadowFilter(el.color) : undefined,
+                    filter: !isImage ? getDropShadowFilter(el.color) : undefined,
                     cursor: isLocked ? "not-allowed" : isDragging ? "grabbing" : "grab",
                     outline: isLocked
                       ? "1px dashed rgba(245,158,11,0.35)"
@@ -469,15 +566,56 @@ export default function ScoreboardPreview() {
                   }}
                 >
                   {el.type === "text" ? (
-                    <span
-                      className="w-full inline-block"
-                      style={{
-                        textAlign: el.align as React.CSSProperties["textAlign"],
-                        ...getTextFillStyle(el.color),
-                      }}
-                    >
-                      {el.content || "TEXT DEFAULT"}
-                    </span>
+                    <AnimatedTeamName
+                      value={el.content || "TEXT DEFAULT"}
+                      align={el.align}
+                      preset={animationConfig.customText}
+                      speed={animationConfig.speed}
+                      style={textFill}
+                    />
+                  ) : isExtraTeamName ? (
+                    <AnimatedTeamName
+                      value={el.content || "TEAM"}
+                      align={el.align}
+                      preset={animationConfig.teamName}
+                      speed={animationConfig.speed}
+                      style={textFill}
+                    />
+                  ) : isCounter ? (
+                    el.type === "counter" && el.metadata?.showLabel ? (
+                      <span
+                        className="w-full inline-flex items-center gap-3"
+                        style={{
+                          justifyContent:
+                            el.align === "left"
+                              ? "flex-start"
+                              : el.align === "right"
+                              ? "flex-end"
+                              : "center",
+                        }}
+                      >
+                        <span className="inline-block" style={textFill}>
+                          {el.metadata?.label || "COUNTER"}
+                        </span>
+                        <span className="inline-block min-w-[1.2em]">
+                          <AnimatedScore
+                            value={counterValue}
+                            align="center"
+                            preset={animationConfig.score}
+                            speed={animationConfig.speed}
+                            style={textFill}
+                          />
+                        </span>
+                      </span>
+                    ) : (
+                      <AnimatedScore
+                        value={counterValue}
+                        align={el.align}
+                        preset={animationConfig.score}
+                        speed={animationConfig.speed}
+                        style={textFill}
+                      />
+                    )
                   ) : el.content ? (
                     <img src={el.content} alt="Custom Element" className="w-full object-contain pointer-events-none" />
                   ) : (
@@ -498,6 +636,20 @@ export default function ScoreboardPreview() {
               );
             })}
           </div>
+
+          {/* Magnetic Center Snap Guides */}
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute top-0 bottom-0 left-1/2 -translate-x-1/2 w-[2px] bg-cyan-400/80 shadow-[0_0_8px_rgba(34,211,238,0.6)] z-30 transition-opacity duration-150 ${
+              snapGuides.vertical ? "opacity-100" : "opacity-0"
+            }`}
+          />
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute left-0 right-0 top-1/2 -translate-y-1/2 h-[2px] bg-cyan-400/80 shadow-[0_0_8px_rgba(34,211,238,0.6)] z-30 transition-opacity duration-150 ${
+              snapGuides.horizontal ? "opacity-100" : "opacity-0"
+            }`}
+          />
         </div>
 
         {/* Coordinate badges — sit outside scaled layer, in % space */}
@@ -518,7 +670,16 @@ export default function ScoreboardPreview() {
                 key={el.id}
                 x={el.x}
                 y={el.y}
-                accent={el.type === "text" ? "#06b6d4" : "#eab308"}
+                accent={
+                  el.metadata?.accentColor ||
+                  (el.type === "counter"
+                    ? "#06b6d4"
+                    : el.type === "extra_team_name" || el.type === "extra_team_score"
+                    ? "#10b981"
+                    : el.type === "text"
+                    ? "#06b6d4"
+                    : "#eab308")
+                }
                 dragging={draggingCustomId === el.id}
                 isLocked={el.isLocked}
               />
@@ -548,7 +709,7 @@ export default function ScoreboardPreview() {
         onDrop={handleDrop}
         onDragOver={(e) => e.preventDefault()}
         disabled={isUploading}
-        className="flex flex-col items-center justify-center w-full py-4 rounded-[8px] border border-dashed border-white/10 bg-[#141414] hover:bg-white/5 hover:border-white/20 transition-all cursor-pointer group disabled:opacity-50 disabled:cursor-not-allowed"
+        className="flex flex-col items-center justify-center w-full py-4 rounded-[8px] border border-dashed border-white/10 bg-[#141414] hover:bg-white/5 hover:border-white/20 transition-[color,background-color,border-color,transform] duration-150 cursor-pointer group disabled:opacity-50 disabled:cursor-not-allowed"
       >
         {isUploading ? (
           <div className="flex items-center gap-2 text-zinc-300">

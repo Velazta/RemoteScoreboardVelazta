@@ -1,9 +1,14 @@
 "use client";
 
 import React, { useState } from "react";
-import { Sparkles, SlidersHorizontal } from "lucide-react";
-import { TextStyleModal } from "./TextStyleModal";
+import dynamic from "next/dynamic";
+import { SlidersHorizontal } from "lucide-react";
 import { parseTextStyle, getPreviewBackground } from "@/lib/textStyleHelper";
+
+const TextStyleModal = dynamic(
+  () => import("./TextStyleModal").then((mod) => mod.TextStyleModal),
+  { ssr: false }
+);
 
 interface TextStyleButtonProps {
   label: string;
@@ -39,7 +44,7 @@ export function TextStyleButton({
       <button
         type="button"
         onClick={() => setIsModalOpen(true)}
-        className="flex items-center justify-between gap-3 w-full rounded-[8px] bg-[#242424] hover:bg-[#2a2a2a] border border-white/10 hover:border-white/20 px-3.5 py-3 transition-all cursor-pointer group text-left shadow-sm"
+        className="flex items-center justify-between gap-3 w-full rounded-[8px] bg-[#242424] hover:bg-[#2a2a2a] border border-white/10 hover:border-white/20 px-3.5 py-3 transition-[color,background-color,border-color,transform] duration-150 cursor-pointer group text-left shadow-sm"
       >
         <div className="flex items-center gap-3 overflow-hidden min-w-0">
           {/* Visual Swatch */}
@@ -67,15 +72,17 @@ export function TextStyleButton({
         </div>
       </button>
 
-      {/* Popover / Modal */}
-      <TextStyleModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        title={label}
-        initialValue={value}
-        onSave={onChange}
-        previewFontFamily={previewFontFamily}
-      />
+      {/* Popover / Modal — mounted lazily on demand */}
+      {isModalOpen ? (
+        <TextStyleModal
+          isOpen={isModalOpen}
+          onClose={() => setIsModalOpen(false)}
+          title={label}
+          initialValue={value}
+          onSave={onChange}
+          previewFontFamily={previewFontFamily}
+        />
+      ) : null}
     </div>
   );
 }
