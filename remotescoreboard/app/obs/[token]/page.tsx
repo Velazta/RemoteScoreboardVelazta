@@ -1,10 +1,10 @@
 "use client";
 
-import React, { use, useEffect } from "react";
+import React, { use } from "react";
 import { useScoreboardStore } from "@/store/useScoreboardStore";
 import { useScoreboardRealtime } from "@/hooks/useScoreboardRealtime";
-import { injectFontFace } from "@/lib/supabase/storage";
 import { getTextFillStyle, getDropShadowFilter } from "@/lib/textStyleHelper";
+import { parseCounterValue } from "@/lib/scoreboardHelpers";
 import AnimatedScore from "@/components/dashboard/AnimatedScore";
 import AnimatedTeamName from "@/components/dashboard/AnimatedTeamName";
 
@@ -30,7 +30,7 @@ export default function ObsOverlayPage({ params }: ObsOverlayPageProps) {
 
   useScoreboardRealtime(obsToken);
 
-  const { layout, team1, team2, elements, customElements, isElementsVisible } = useScoreboardStore();
+  const { layout, team1, team2, elements, customElements, animationConfig, isElementsVisible } = useScoreboardStore();
 
   // Convert absolute 1920×1080 coordinates to viewport-percentage.
   // NO vertical centering transform — anchor is the TOP-LEFT of the text box,
@@ -78,9 +78,10 @@ export default function ObsOverlayPage({ params }: ObsOverlayPageProps) {
       )}
 
       <div
-        className="absolute inset-0 w-full h-full z-10 transition-opacity duration-300"
+        className="absolute inset-0 w-full h-full z-10 transition-[opacity,transform] duration-[260ms] ease-[cubic-bezier(0.23,1,0.32,1)]"
         style={{
           opacity: isElementsVisible ? 1 : 0,
+          transform: isElementsVisible ? "translateY(0)" : "translateY(-10px)",
           pointerEvents: "none",
         }}
       >
@@ -96,7 +97,9 @@ export default function ObsOverlayPage({ params }: ObsOverlayPageProps) {
         >
           <AnimatedTeamName
             value={team1.name}
-            align={elements.team1_name.align as "left" | "center" | "right"}
+            align={elements.team1_name.align}
+            preset={animationConfig.teamName}
+            speed={animationConfig.speed}
             style={getTextFillStyle(team1.nameColor)}
           />
         </div>
@@ -113,7 +116,9 @@ export default function ObsOverlayPage({ params }: ObsOverlayPageProps) {
         >
           <AnimatedScore
             value={team1.score}
-            align={elements.team1_score.align as "left" | "center" | "right"}
+            align={elements.team1_score.align}
+            preset={animationConfig.score}
+            speed={animationConfig.speed}
             style={getTextFillStyle(team1.scoreColor)}
           />
         </div>
@@ -130,7 +135,9 @@ export default function ObsOverlayPage({ params }: ObsOverlayPageProps) {
         >
           <AnimatedTeamName
             value={team2.name}
-            align={elements.team2_name.align as "left" | "center" | "right"}
+            align={elements.team2_name.align}
+            preset={animationConfig.teamName}
+            speed={animationConfig.speed}
             style={getTextFillStyle(team2.nameColor)}
           />
         </div>
@@ -147,12 +154,14 @@ export default function ObsOverlayPage({ params }: ObsOverlayPageProps) {
         >
           <AnimatedScore
             value={team2.score}
-            align={elements.team2_score.align as "left" | "center" | "right"}
+            align={elements.team2_score.align}
+            preset={animationConfig.score}
+            speed={animationConfig.speed}
             style={getTextFillStyle(team2.scoreColor)}
           />
         </div>
 
-        {/* Custom Elements (Text+ & Image) */}
+        {/* Custom Elements (Text+, Image, Counter, Extra Team) */}
         {customElements.map((el) => {
           const style: React.CSSProperties = {
             position: "absolute",
@@ -177,15 +186,94 @@ export default function ObsOverlayPage({ params }: ObsOverlayPageProps) {
                   filter: getDropShadowFilter(el.color),
                 }}
               >
-                <span
-                  className="w-full inline-block"
-                  style={{
-                    textAlign: el.align as React.CSSProperties["textAlign"],
-                    ...getTextFillStyle(el.color),
-                  }}
-                >
-                  {el.content || "TEXT DEFAULT"}
-                </span>
+                <AnimatedTeamName
+                  value={el.content || "TEXT DEFAULT"}
+                  align={el.align}
+                  preset={animationConfig.customText}
+                  speed={animationConfig.speed}
+                  style={getTextFillStyle(el.color)}
+                />
+              </div>
+            );
+          }
+
+          if (el.type === "extra_team_name") {
+            return (
+              <div
+                key={el.id}
+                className="flex items-center"
+                style={{
+                  ...style,
+                  fontFamily: el.fontFamily || "Montserrat",
+                  fontSize: `${((el.fontSize || 70) / CANVAS_H) * 100}vh`,
+                  fontWeight: 700,
+                  transform: `rotate(${el.rotation || 0}deg)`,
+                  whiteSpace: "nowrap",
+                  filter: getDropShadowFilter(el.color),
+                }}
+              >
+                <AnimatedTeamName
+                  value={el.content || "TEAM"}
+                  align={el.align}
+                  preset={animationConfig.teamName}
+                  speed={animationConfig.speed}
+                  style={getTextFillStyle(el.color)}
+                />
+              </div>
+            );
+          }
+
+          if (el.type === "counter" || el.type === "extra_team_score") {
+            const textFill = getTextFillStyle(el.color);
+            const numericVal = parseCounterValue(el.content, el.metadata?.min, el.metadata?.max);
+            return (
+              <div
+                key={el.id}
+                className="flex items-center"
+                style={{
+                  ...style,
+                  fontFamily: el.fontFamily || "Bebas Neue",
+                  fontSize: `${((el.fontSize || 70) / CANVAS_H) * 100}vh`,
+                  fontWeight: 700,
+                  transform: `rotate(${el.rotation || 0}deg)`,
+                  whiteSpace: "nowrap",
+                  filter: getDropShadowFilter(el.color),
+                }}
+              >
+                {el.type === "counter" && el.metadata?.showLabel ? (
+                  <span
+                    className="w-full inline-flex items-center gap-[0.3em]"
+                    style={{
+                      justifyContent:
+                        el.align === "left"
+                          ? "flex-start"
+                          : el.align === "right"
+                          ? "flex-end"
+                          : "center",
+                    }}
+                  >
+                    <span className="inline-block" style={textFill}>
+                      {el.metadata?.label || "COUNTER"}
+                    </span>
+                    <span className="inline-block min-w-[1.2em]">
+                      <AnimatedScore
+                        value={numericVal}
+                        align="center"
+                        preset={animationConfig.score}
+                        speed={animationConfig.speed}
+                        style={textFill}
+                      />
+                    </span>
+                  </span>
+                ) : (
+                  <AnimatedScore
+                    value={numericVal}
+                    align={el.align}
+                    preset={animationConfig.score}
+                    speed={animationConfig.speed}
+                    style={textFill}
+                  />
+                )}
               </div>
             );
           }

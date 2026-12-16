@@ -67,7 +67,7 @@ export function FontPicker({ label, valueFontFamily, valueCustomUrl, onChange, l
 
       {/* Popover Menu */}
       {isOpen && (
-        <div className="absolute top-[calc(100%+8px)] left-0 w-full z-50 bg-[#1A1A1A] border border-white/10 rounded-[8px] shadow-2xl flex flex-col overflow-hidden">
+        <div className="absolute top-[calc(100%+8px)] left-0 w-full z-50 bg-[#1A1A1A] border border-white/10 rounded-[8px] shadow-2xl flex flex-col overflow-hidden origin-top animate-popover-in">
           
           <div className="flex items-center justify-between p-3 border-b border-white/10 bg-[#242424]">
             <h4 className="text-xs font-semibold text-zinc-300 uppercase tracking-widest">Pilih Font</h4>

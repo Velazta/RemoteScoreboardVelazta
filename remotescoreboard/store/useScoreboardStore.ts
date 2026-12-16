@@ -1,4 +1,12 @@
 import { create } from "zustand";
+import type { CustomElementMetadata, CustomElementType } from "@/types/database";
+import type { AnimationConfig } from "@/types/animation";
+import { DEFAULT_ANIMATION_CONFIG, normalizeAnimationConfig } from "@/lib/animationHelpers";
+import {
+  clampCounterValue,
+  generateUUID,
+  parseCounterValue,
+} from "@/lib/scoreboardHelpers";
 
 export interface TeamState {
   id?: string;
@@ -33,7 +41,7 @@ export interface LayoutConfigState {
 export interface CustomElementState {
   id: string;
   matchId?: string;
-  type: "text" | "image";
+  type: CustomElementType;
   content: string;
   fontFamily?: string;
   customFontUrl?: string | null;
@@ -46,6 +54,7 @@ export interface CustomElementState {
   align: "left" | "center" | "right" | "justify";
   rotation?: number;
   isLocked?: boolean;
+  metadata?: CustomElementMetadata;
 }
 
 export interface ScoreboardStore {
@@ -62,6 +71,7 @@ export interface ScoreboardStore {
     team2_score: ElementPositionState;
   };
   customElements: CustomElementState[];
+  animationConfig: AnimationConfig;
   isLoading: boolean;
   isSaving: boolean;
   lastSavedAt: Date | null;
@@ -89,11 +99,29 @@ export interface ScoreboardStore {
     pos: Partial<ElementPositionState>
   ) => void;
   
-  // Custom Elements actions
-  addCustomElement: (type: "text" | "image") => void;
+  // Custom Elements & Dynamic Scoring actions
+  addCustomElement: (type: "text" | "image", options?: { label?: string; content?: string }) => string;
+  addCounterElement: (options?: {
+    label?: string;
+    min?: number;
+    max?: number | null;
+    showLabel?: boolean;
+    accentColor?: string;
+  }) => string;
+  addExtraTeam: (options?: { name?: string; accentColor?: string }) => string;
+  stepCounterElement: (id: string, delta: number) => void;
+  setCounterElementValue: (id: string, value: number) => void;
   updateCustomElement: (id: string, pos: Partial<CustomElementState>) => void;
+  batchUpdateCustomElements: (
+    ids: string[],
+    patch:
+      | Partial<CustomElementState>
+      | ((el: CustomElementState) => Partial<CustomElementState>)
+  ) => void;
   deleteCustomElement: (id: string) => void;
+  deleteExtraTeam: (groupId: string) => void;
   setCustomElements: (elements: CustomElementState[]) => void;
+  setAnimationConfig: (patch: Partial<AnimationConfig>) => void;
 
   hydrateFromDatabase: (data: {
     matchId: string;
@@ -134,6 +162,7 @@ export const useScoreboardStore = create<ScoreboardStore>((set) => ({
   },
   elements: initialElements,
   customElements: [],
+  animationConfig: { ...DEFAULT_ANIMATION_CONFIG },
   isLoading: false,
   isSaving: false,
   lastSavedAt: null,
@@ -151,7 +180,21 @@ export const useScoreboardStore = create<ScoreboardStore>((set) => ({
       team1: { ...state.team2, id: state.team1.id },
       team2: { ...state.team1, id: state.team2.id },
     })),
-  resetScores: () => set((state) => ({ team1: { ...state.team1, score: 0 }, team2: { ...state.team2, score: 0 } })),
+  resetScores: () =>
+    set((state) => ({
+      team1: { ...state.team1, score: 0 },
+      team2: { ...state.team2, score: 0 },
+      customElements: state.customElements.map((el) => {
+        if (el.type === "extra_team_score") {
+          return { ...el, content: "0" };
+        }
+        if (el.type === "counter") {
+          const resetVal = clampCounterValue(el.metadata?.min ?? 0, el.metadata?.min ?? 0, el.metadata?.max ?? null);
+          return { ...el, content: String(resetVal) };
+        }
+        return el;
+      }),
+    })),
   resetToDefault: () =>
     set((state) => ({
       isElementsVisible: true,
@@ -206,48 +249,215 @@ export const useScoreboardStore = create<ScoreboardStore>((set) => ({
       },
     })),
 
-  // Custom elements actions
-  addCustomElement: (type) =>
+  // Custom elements & dynamic scoring actions
+  addCustomElement: (type, options) => {
+    const id = generateUUID();
     set((state) => {
-      const newEl = {
-        id: typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-          ? crypto.randomUUID()
-          : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
-              const r = (Math.random() * 16) | 0;
-              const v = c === "x" ? r : (r & 0x3) | 0x8;
-              return v.toString(16);
-            }),
+      const sameTypeCount = state.customElements.filter((el) => el.type === type).length;
+      const newEl: CustomElementState = {
+        id,
         type,
-        content: type === "text" ? "TEXT DEFAULT" : "",
+        content: options?.content ?? (type === "text" ? "TEXT DEFAULT" : ""),
         fontFamily: "Montserrat",
         fontSize: 40,
         color: "#ffffff",
         x: 300,
-        y: 300,
+        y: 300 + sameTypeCount * 60,
         width: 300,
         height: 60,
-        align: "center" as const,
+        align: "center",
         isLocked: false,
+        metadata:
+          type === "text"
+            ? {
+                label: options?.label || `Custom Text ${sameTypeCount + 1}`,
+                accentColor: "#38bdf8",
+              }
+            : {
+                label: options?.label || `Image ${sameTypeCount + 1}`,
+                accentColor: "#eab308",
+              },
       };
       return { customElements: [...state.customElements, newEl] };
-    }),
+    });
+    return id;
+  },
+
+  addCounterElement: (options) => {
+    const id = generateUUID();
+    const min = options?.min ?? 0;
+    const max = options?.max ?? null;
+    const initialVal = clampCounterValue(min, min, max);
+    set((state) => {
+      const existingCounters = state.customElements.filter((el) => el.type === "counter").length;
+      const newEl: CustomElementState = {
+        id,
+        type: "counter",
+        content: String(initialVal),
+        fontFamily: state.layout.scoreFontFamily || "Bebas Neue",
+        customFontUrl: state.layout.scoreCustomFontUrl ?? null,
+        fontSize: 70,
+        color: "#ffffff",
+        x: 900,
+        y: 260 + existingCounters * 80,
+        width: 160,
+        height: 70,
+        align: "center",
+        rotation: 0,
+        isLocked: false,
+        metadata: {
+          label: options?.label || `Counter ${existingCounters + 1}`,
+          min,
+          max,
+          showLabel: options?.showLabel ?? false,
+          accentColor: options?.accentColor || "#06b6d4",
+        },
+      };
+      return { customElements: [...state.customElements, newEl] };
+    });
+    return id;
+  },
+
+  addExtraTeam: (options) => {
+    const groupId = generateUUID();
+    const nameId = generateUUID();
+    const scoreId = generateUUID();
+    set((state) => {
+      const existingGroups = new Set(
+        state.customElements
+          .filter((el) => el.type === "extra_team_name" && el.metadata?.groupId)
+          .map((el) => el.metadata!.groupId!)
+      );
+      const teamNumber = existingGroups.size + 3;
+      const teamLabel = `Team ${teamNumber}`;
+      const teamName = options?.name || `TEAM ${teamNumber}`;
+      const accentColor = options?.accentColor || "#10b981";
+      const offsetY = 260 + existingGroups.size * 90;
+
+      const nameEl: CustomElementState = {
+        id: nameId,
+        type: "extra_team_name",
+        content: teamName,
+        fontFamily: state.layout.nameFontFamily || "Montserrat",
+        customFontUrl: state.layout.nameCustomFontUrl ?? null,
+        fontSize: state.layout.teamNameSize || 70,
+        color: "#ffffff",
+        x: 300,
+        y: offsetY,
+        width: 300,
+        height: 60,
+        align: "center",
+        rotation: 0,
+        isLocked: false,
+        metadata: {
+          label: teamLabel,
+          groupId,
+          accentColor,
+        },
+      };
+
+      const scoreEl: CustomElementState = {
+        id: scoreId,
+        type: "extra_team_score",
+        content: "0",
+        fontFamily: state.layout.scoreFontFamily || "Bebas Neue",
+        customFontUrl: state.layout.scoreCustomFontUrl ?? null,
+        fontSize: state.layout.scoreSize || 70,
+        color: "#ffffff",
+        x: 650,
+        y: offsetY,
+        width: 120,
+        height: 60,
+        align: "center",
+        rotation: 0,
+        isLocked: false,
+        metadata: {
+          label: teamLabel,
+          groupId,
+          accentColor,
+          min: 0,
+          max: null,
+        },
+      };
+
+      return { customElements: [...state.customElements, nameEl, scoreEl] };
+    });
+    return groupId;
+  },
+
+  stepCounterElement: (id, delta) =>
+    set((state) => ({
+      customElements: state.customElements.map((el) => {
+        if (el.id !== id) return el;
+        const min = el.metadata?.min ?? 0;
+        const max = el.metadata?.max ?? null;
+        const current = parseCounterValue(el.content, min, max);
+        const next = clampCounterValue(current + delta, min, max);
+        return { ...el, content: String(next) };
+      }),
+    })),
+
+  setCounterElementValue: (id, value) =>
+    set((state) => ({
+      customElements: state.customElements.map((el) => {
+        if (el.id !== id) return el;
+        const min = el.metadata?.min ?? 0;
+        const max = el.metadata?.max ?? null;
+        const next = clampCounterValue(value, min, max);
+        return { ...el, content: String(next) };
+      }),
+    })),
 
   updateCustomElement: (id, pos) =>
     set((state) => ({
       customElements: state.customElements.map((el) => (el.id === id ? { ...el, ...pos } : el)),
     })),
 
+  batchUpdateCustomElements: (ids, patch) =>
+    set((state) => {
+      if (ids.length === 0) return state;
+      const targetIds = new Set(ids);
+      return {
+        customElements: state.customElements.map((el) => {
+          if (!targetIds.has(el.id)) return el;
+          const nextPatch = typeof patch === "function" ? patch(el) : patch;
+          return { ...el, ...nextPatch };
+        }),
+      };
+    }),
+
   deleteCustomElement: (id) =>
     set((state) => {
       if (state.matchId) {
-        import("@/lib/supabase/dbUpdates").then(m => m.deleteCustomElementDb(id));
+        import("@/lib/supabase/dbUpdates").then((m) => m.deleteCustomElementDb(id));
       }
       return {
         customElements: state.customElements.filter((el) => el.id !== id),
       };
     }),
 
+  deleteExtraTeam: (groupId) =>
+    set((state) => {
+      const toDelete = state.customElements.filter((el) => el.metadata?.groupId === groupId);
+      if (state.matchId && toDelete.length > 0) {
+        import("@/lib/supabase/dbUpdates").then((m) =>
+          Promise.all(toDelete.map((el) => m.deleteCustomElementDb(el.id)))
+        );
+      }
+      return {
+        customElements: state.customElements.filter((el) => el.metadata?.groupId !== groupId),
+      };
+    }),
+
   setCustomElements: (customElements) => set({ customElements }),
+
+  setAnimationConfig: (patch) =>
+    set((state) => ({
+      animationConfig: normalizeAnimationConfig({
+        ...state.animationConfig,
+        ...patch,
+      }),
+    })),
 
   hydrateFromDatabase: (data) =>
     set({

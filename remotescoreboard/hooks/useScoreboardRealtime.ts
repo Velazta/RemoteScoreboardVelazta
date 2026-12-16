@@ -3,37 +3,23 @@
 import { useEffect, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { getMatchByObsToken } from "@/lib/supabase/scoreboardService";
-import { useScoreboardStore } from "@/store/useScoreboardStore";
+import { useScoreboardStore, type CustomElementState, type TeamState } from "@/store/useScoreboardStore";
 import { injectFontFace } from "@/lib/supabase/storage";
 
-// ---------------------------------------------------------------------------
-// useScoreboardRealtime
-//
-// Fetches initial scoreboard data and keeps it live via Supabase Realtime.
-// Key design decisions:
-//   - Supabase client is created INSIDE the hook (not module scope) so each
-//     OBS tab gets its own isolated connection — no shared state / stale refs.
-//   - Uses a ref-based isMounted guard instead of AbortController so that
-//     the hydrate callback is never called after unmount even across multiple
-//     in-flight fetches (race condition safety).
-//   - postgres_changes subscription logs its status so we can diagnose
-//     whether Realtime is actually connected in the Supabase dashboard.
-// ---------------------------------------------------------------------------
-
 export function useScoreboardRealtime(obsToken: string) {
-  const hydrateFromDatabase = useScoreboardStore(
-    (state) => state.hydrateFromDatabase
-  );
-  const nameFontFamily     = useScoreboardStore((s) => s.layout.nameFontFamily);
-  const nameCustomFontUrl  = useScoreboardStore((s) => s.layout.nameCustomFontUrl);
-  const scoreFontFamily    = useScoreboardStore((s) => s.layout.scoreFontFamily);
+  const hydrateFromDatabase = useScoreboardStore((state) => state.hydrateFromDatabase);
+  const nameFontFamily = useScoreboardStore((s) => s.layout.nameFontFamily);
+  const nameCustomFontUrl = useScoreboardStore((s) => s.layout.nameCustomFontUrl);
+  const scoreFontFamily = useScoreboardStore((s) => s.layout.scoreFontFamily);
   const scoreCustomFontUrl = useScoreboardStore((s) => s.layout.scoreCustomFontUrl);
   const setIsElementsVisible = useScoreboardStore((s) => s.setIsElementsVisible);
-  const isMountedRef       = useRef(true);
-
   const customElements = useScoreboardStore((s) => s.customElements);
+  const matchId = useScoreboardStore((s) => s.matchId);
+  const layoutId = useScoreboardStore((s) => s.layout.id);
+  const isMountedRef = useRef(true);
+  const hasBroadcastCustomRef = useRef(false);
 
-  // Inject font whenever the URL changes
+  // Inject custom or Google fonts whenever font config changes
   useEffect(() => {
     if (nameCustomFontUrl && nameFontFamily) {
       injectFontFace(nameFontFamily, nameCustomFontUrl);
@@ -41,7 +27,7 @@ export function useScoreboardRealtime(obsToken: string) {
     if (scoreCustomFontUrl && scoreFontFamily) {
       injectFontFace(scoreFontFamily, scoreCustomFontUrl);
     }
-    customElements.forEach(el => {
+    customElements.forEach((el) => {
       if (el.customFontUrl && el.fontFamily) {
         injectFontFace(el.fontFamily, el.customFontUrl);
       }
@@ -50,29 +36,46 @@ export function useScoreboardRealtime(obsToken: string) {
 
   useEffect(() => {
     isMountedRef.current = true;
-
-    // Create a fresh Supabase client per effect run so that re-mounts
-    // always get a clean WebSocket connection.
     const supabase = createClient();
 
     const fetchAndHydrate = async () => {
       try {
         const data = await getMatchByObsToken(obsToken);
         if (data && isMountedRef.current) {
-          // Merge custom elements: do not downgrade rich in-memory gradient styling if DB returned fallback hex
           const currentCustom = useScoreboardStore.getState().customElements;
-          const mergedCustom = (data.customElements || []).map((dbEl) => {
+          const dbIds = new Set((data.customElements || []).map((el) => el.id));
+
+          // Preserve rich in-memory gradient/metadata if DB returned fallback hex or lacks migration
+          const mergedCustom: CustomElementState[] = (data.customElements || []).map((dbEl) => {
             const currentEl = currentCustom.find((c) => c.id === dbEl.id);
-            if (
-              currentEl &&
-              currentEl.color &&
-              currentEl.color.startsWith("{") &&
-              (!dbEl.color || !dbEl.color.startsWith("{"))
-            ) {
-              return { ...dbEl, color: currentEl.color };
-            }
-            return dbEl;
+            if (!currentEl) return dbEl;
+            const keepColor =
+              currentEl.color?.startsWith("{") && (!dbEl.color || !dbEl.color.startsWith("{"))
+                ? currentEl.color
+                : dbEl.color;
+            const keepMetadata =
+              currentEl.metadata &&
+              Object.keys(currentEl.metadata).length > 0 &&
+              (!dbEl.metadata || Object.keys(dbEl.metadata).length === 0)
+                ? currentEl.metadata
+                : dbEl.metadata;
+            return { ...dbEl, color: keepColor, metadata: keepMetadata };
           });
+
+          // If dashboard broadcast sent dynamic counter/extra_team elements before DB migration,
+          // do not wipe them during background polling.
+          if (hasBroadcastCustomRef.current) {
+            for (const memEl of currentCustom) {
+              if (
+                !dbIds.has(memEl.id) &&
+                (memEl.type === "counter" ||
+                  memEl.type === "extra_team_name" ||
+                  memEl.type === "extra_team_score")
+              ) {
+                mergedCustom.push(memEl);
+              }
+            }
+          }
 
           hydrateFromDatabase({
             obsToken,
@@ -89,79 +92,81 @@ export function useScoreboardRealtime(obsToken: string) {
     // 1. Initial data load
     fetchAndHydrate();
 
-    // 2. Subscribe to Realtime changes
-    //    Using a single channel with three postgres_changes listeners.
-    //    The status callback lets us confirm the WebSocket is SUBSCRIBED.
+    // 2. Subscribe to Realtime changes (scoped by match_id / layout_id when known)
+    const matchFilter = matchId ? `match_id=eq.${matchId}` : undefined;
+    const layoutFilter = layoutId ? `layout_id=eq.${layoutId}` : undefined;
+
     const channel = supabase
       .channel(`obs-${obsToken}`, {
         config: { broadcast: { self: false } },
       })
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "teams" },
+        { event: "*", schema: "public", table: "teams", ...(matchFilter ? { filter: matchFilter } : {}) },
         () => {
           fetchAndHydrate();
         }
       )
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "layouts" },
+        { event: "*", schema: "public", table: "layouts", ...(layoutId ? { filter: `id=eq.${layoutId}` } : {}) },
         () => {
           fetchAndHydrate();
         }
       )
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "layout_elements" },
+        { event: "*", schema: "public", table: "layout_elements", ...(layoutFilter ? { filter: layoutFilter } : {}) },
         () => {
           fetchAndHydrate();
         }
       )
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "matches" },
+        { event: "*", schema: "public", table: "matches", filter: `obs_token=eq.${obsToken}` },
         () => {
           fetchAndHydrate();
         }
       )
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "custom_elements" },
+        { event: "*", schema: "public", table: "custom_elements", ...(matchFilter ? { filter: matchFilter } : {}) },
         () => {
           fetchAndHydrate();
         }
       )
-      .on(
-        "broadcast",
-        { event: "visibility" },
-        ({ payload }) => {
-          if (payload && typeof payload.isVisible === "boolean") {
-            setIsElementsVisible(payload.isVisible);
-          }
+      .on("broadcast", { event: "visibility" }, ({ payload }) => {
+        if (payload && typeof payload.isVisible === "boolean") {
+          setIsElementsVisible(payload.isVisible);
         }
-      )
-      .on(
-        "broadcast",
-        { event: "custom-elements" },
-        ({ payload }) => {
-          if (Array.isArray(payload) && isMountedRef.current) {
-            useScoreboardStore.getState().setCustomElements(payload);
-          }
+      })
+      .on("broadcast", { event: "team-state" }, ({ payload }) => {
+        const next = payload as { team1?: TeamState; team2?: TeamState } | null;
+        if (next && isMountedRef.current) {
+          useScoreboardStore.setState((prev) => ({
+            team1: next.team1 ? { ...prev.team1, ...next.team1 } : prev.team1,
+            team2: next.team2 ? { ...prev.team2, ...next.team2 } : prev.team2,
+          }));
         }
-      )
+      })
+      .on("broadcast", { event: "custom-elements" }, ({ payload }) => {
+        if (Array.isArray(payload) && isMountedRef.current) {
+          hasBroadcastCustomRef.current = true;
+          useScoreboardStore.getState().setCustomElements(payload);
+        }
+      })
+      .on("broadcast", { event: "animation-config" }, ({ payload }) => {
+        if (payload && typeof payload === "object" && isMountedRef.current) {
+          useScoreboardStore.getState().setAnimationConfig(payload);
+        }
+      })
       .subscribe((status, err) => {
         if (status === "SUBSCRIBED") {
           console.log(`[Realtime] ✅ Subscribed to obs-${obsToken}`);
-          // Request current visibility from dashboard
-          channel.send({
-            type: "broadcast",
-            event: "request-visibility",
-          });
-          // Request current custom elements from dashboard
-          channel.send({
-            type: "broadcast",
-            event: "request-custom-elements",
-          });
+          channel.send({ type: "broadcast", event: "request-visibility" });
+          channel.send({ type: "broadcast", event: "request-custom-elements" });
+          channel.send({ type: "broadcast", event: "request-team-state" });
+          channel.send({ type: "broadcast", event: "request-animation-config" });
         }
         if (status === "CHANNEL_ERROR") {
           const msg = err instanceof Error ? err.message : String(err ?? "unknown");
@@ -174,10 +179,7 @@ export function useScoreboardRealtime(obsToken: string) {
         }
       });
 
-    // 3. Fallback Polling
-    // In case Supabase Realtime Replication is not enabled in the dashboard,
-    // or the WebSocket connection drops silently in OBS, we poll every 2 seconds.
-    // This guarantees the overlay always updates without manual refresh.
+    // 3. Fallback Polling (2s) for refresh & network drop resilience
     const pollInterval = setInterval(() => {
       fetchAndHydrate();
     }, 2000);
@@ -187,7 +189,6 @@ export function useScoreboardRealtime(obsToken: string) {
       supabase.removeChannel(channel);
       clearInterval(pollInterval);
     };
-    // hydrateFromDatabase is a stable Zustand action reference
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [obsToken]);
+  }, [obsToken, matchId, layoutId]);
 }

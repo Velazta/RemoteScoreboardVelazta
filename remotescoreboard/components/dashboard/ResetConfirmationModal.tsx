@@ -19,7 +19,7 @@ export default function ResetConfirmationModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-modal-backdrop">
       {/* Backdrop */}
       <div
         className="absolute inset-0"
@@ -27,7 +27,7 @@ export default function ResetConfirmationModal({
       />
 
       {/* Modal Dialog Card */}
-      <div className="relative z-10 bg-white rounded-[28px] p-8 sm:p-10 w-full max-w-[340px] flex flex-col items-center text-center shadow-2xl animate-in zoom-in-95 duration-200">
+      <div className="relative z-10 bg-white rounded-[28px] p-8 sm:p-10 w-full max-w-[340px] flex flex-col items-center text-center shadow-2xl animate-modal-dialog">
         {step === "caution" ? (
           <>
             {/* Caution Icon */}

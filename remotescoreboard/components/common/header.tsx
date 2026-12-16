@@ -12,12 +12,13 @@ export default function Header() {
     const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
 
     useEffect(() => {
-        // Simple GSAP fade-in + slide-down animation
-        if (headerRef.current) {
+        const isDashboard = window.location.pathname.startsWith("/dashboard");
+        const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (headerRef.current && !isDashboard && !prefersReducedMotion) {
             gsap.fromTo(
                 headerRef.current,
-                { opacity: 0, y: -100 },
-                { opacity: 1, y: 0, duration: 2, ease: "power3.out" }
+                { opacity: 0, y: -16 },
+                { opacity: 1, y: 0, duration: 0.24, ease: "power3.out" }
             );
         }
 
@@ -61,7 +62,6 @@ export default function Header() {
         <header
             ref={headerRef}
             className="fixed top-0 left-0 w-full bg-transparent text-[#ffffff] z-50"
-            style={{ opacity: 0 }}
         >
             <div className="w-full flex items-center justify-between px-6 py-6 max-w-7xl mx-auto">
                 {/* Logo and Brand */}

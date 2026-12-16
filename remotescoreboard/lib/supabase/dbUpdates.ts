@@ -1,4 +1,6 @@
 import { createClient } from "./client";
+import type { CustomElementMetadata } from "@/types/database";
+import { extractFallbackColorHex, stripUnsupportedColumns } from "./upsertHelpers";
 
 const supabase = createClient();
 
@@ -90,50 +92,52 @@ export async function upsertCustomElement(data: {
   align: string;
   rotation?: number;
   is_locked?: boolean;
+  metadata?: CustomElementMetadata | null;
 }) {
-  const { error } = await supabase.from("custom_elements").upsert(data);
-  if (error) {
-    if (
+  let payload: Record<string, unknown> = { ...data };
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const { error } = await supabase.from("custom_elements").upsert(payload);
+    if (!error) return;
+
+    const isColorTooLong =
       error.message.includes("value too long") ||
-      error.message.includes("character varying")
-    ) {
-      // If PostgreSQL column 'color' is still varchar(20), extract base hex color so upsert succeeds
-      let fallbackHex = "#ffffff";
-      if (data.color?.startsWith("#")) {
-        fallbackHex = data.color.slice(0, 7);
-      } else if (data.color) {
-        try {
-          const parsed = JSON.parse(data.color);
-          if (parsed.type === "gradient" && parsed.gradient?.stops?.[0]?.color) {
-            fallbackHex = parsed.gradient.stops[0].color.slice(0, 7);
-          } else if (parsed.solidColor) {
-            fallbackHex = parsed.solidColor.slice(0, 7);
-          }
-        } catch {}
-      }
-      const { error: retryError } = await supabase.from("custom_elements").upsert({
-        ...data,
-        color: fallbackHex,
-      });
-      if (retryError) {
-        console.error("[dbUpdates] upsertCustomElement fallback FAILED:", retryError.message);
-      } else {
-        console.warn(
-          "[dbUpdates] Supabase table 'custom_elements.color' is varchar(20). Saved base hex fallback. Please run migration in Supabase SQL editor: ALTER TABLE public.custom_elements ALTER COLUMN color TYPE text;"
-        );
-      }
-      return;
+      error.message.includes("character varying");
+    if (isColorTooLong && typeof payload.color === "string" && payload.color.startsWith("{")) {
+      payload = { ...payload, color: extractFallbackColorHex(payload.color) };
+      console.warn(
+        "[dbUpdates] Supabase table 'custom_elements.color' is varchar(20). Retrying with base hex fallback. Run migration: supabase/migrations/20261216_dynamic_scoring_elements.sql"
+      );
+      continue;
+    }
+
+    const isMissingMetadata =
+      error.message.includes("metadata") &&
+      (error.message.includes("column") || error.code === "PGRST204");
+    if (isMissingMetadata && "metadata" in payload) {
+      payload = stripUnsupportedColumns(payload as typeof data, "metadata");
+      console.warn(
+        "[dbUpdates] Supabase column 'custom_elements.metadata' missing. Retrying without metadata. Run migration: supabase/migrations/20261216_dynamic_scoring_elements.sql"
+      );
+      continue;
     }
 
     if (error.message.includes("column") || error.code === "PGRST204") {
-      const { custom_font_url, rotation, ...baseData } = data;
-      const { error: retryError } = await supabase.from("custom_elements").upsert(baseData);
-      if (retryError) {
-        console.error("[dbUpdates] upsertCustomElement retry FAILED:", retryError.message);
-      }
+      payload = stripUnsupportedColumns(payload as typeof data, "all_optional");
+      continue;
+    }
+
+    if (error.code === "23514" || error.message.includes("check constraint")) {
+      console.warn(
+        "[dbUpdates] Supabase check constraint rejected custom_elements.type =",
+        data.type,
+        "- Please run migration: supabase/migrations/20261216_dynamic_scoring_elements.sql"
+      );
       return;
     }
+
     console.error("[dbUpdates] upsertCustomElement FAILED:", error.message);
+    return;
   }
 }
 

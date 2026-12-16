@@ -2,57 +2,102 @@
 
 import { useEffect, useRef } from "react";
 import { useScoreboardStore } from "@/store/useScoreboardStore";
-import { updateTeam, updateLayout, updateElement, updateMatchStatus } from "@/lib/supabase/dbUpdates";
-import { createClient } from "@/lib/supabase/client";
-import { ElementKey } from "@/types/database";
+import { updateTeam, updateLayout, updateElement } from "@/lib/supabase/dbUpdates";
+import { acquireObsChannel, type SharedObsChannelHandle } from "@/lib/supabase/realtimeHub";
+import { computeDirtyElements } from "@/lib/supabase/upsertHelpers";
+import { generateUUID, UUID_V4_REGEX } from "@/lib/scoreboardHelpers";
+import { loadAnimationConfig, saveAnimationConfig } from "@/lib/animationHelpers";
+import type { ElementKey } from "@/types/database";
 
 export function useAutoSave() {
-  const { team1, team2, layout, elements, customElements, isElementsVisible, setSavingStatus, setCustomElements, matchId, obsToken } = useScoreboardStore();
-  const channelRef = useRef<ReturnType<ReturnType<typeof createClient>["channel"]> | null>(null);
+  const team1 = useScoreboardStore((s) => s.team1);
+  const team2 = useScoreboardStore((s) => s.team2);
+  const layout = useScoreboardStore((s) => s.layout);
+  const elements = useScoreboardStore((s) => s.elements);
+  const customElements = useScoreboardStore((s) => s.customElements);
+  const animationConfig = useScoreboardStore((s) => s.animationConfig);
+  const setAnimationConfig = useScoreboardStore((s) => s.setAnimationConfig);
+  const setSavingStatus = useScoreboardStore((s) => s.setSavingStatus);
+  const setCustomElements = useScoreboardStore((s) => s.setCustomElements);
+  const matchId = useScoreboardStore((s) => s.matchId);
+  const obsToken = useScoreboardStore((s) => s.obsToken);
 
-  // Setup broadcast channel for instant zero-latency sync with OBS
+  const channelRef = useRef<SharedObsChannelHandle | null>(null);
+  const prevCustomSnapshotsRef = useRef<Map<string, string>>(new Map());
+  const hydratedMatchIdRef = useRef<string | null>(null);
+  const hydratedAnimMatchRef = useRef<string | null>(null);
+  const pendingAnimSnapshotRef = useRef<string | null>(null);
+
+  // Shared broadcast channel for instant zero-latency sync with OBS
   useEffect(() => {
     if (!obsToken) return;
 
-    const supabase = createClient();
-    const channel = supabase.channel(`obs-${obsToken}`, {
-      config: { broadcast: { self: false } },
+    const handle = acquireObsChannel(obsToken);
+    channelRef.current = handle;
+
+    handle.on("request-custom-elements", () => {
+      handle.send("custom-elements", useScoreboardStore.getState().customElements);
     });
 
-    channel
-      .on("broadcast", { event: "request-custom-elements" }, () => {
-        const current = useScoreboardStore.getState().customElements;
-        channel.send({
-          type: "broadcast",
-          event: "custom-elements",
-          payload: current,
-        });
-      })
-      .subscribe();
+    handle.on("request-team-state", () => {
+      const state = useScoreboardStore.getState();
+      handle.send("team-state", { team1: state.team1, team2: state.team2 });
+    });
 
-    channelRef.current = channel;
+    handle.on("request-animation-config", () => {
+      handle.send("animation-config", useScoreboardStore.getState().animationConfig);
+    });
 
     return () => {
       channelRef.current = null;
-      supabase.removeChannel(channel);
+      handle.release();
     };
   }, [obsToken]);
 
-  // ─── 1. Team 1 ────────────────────────────────────────────────────────────
+  // Hydrate animation presets from localStorage once matchId is ready
   useEffect(() => {
-    // Guard: need both team id (from DB hydration) and matchId
-    if (!team1.id || !matchId) {
-      console.warn("[useAutoSave] team1 skip — id:", team1.id, "matchId:", matchId);
+    if (!matchId || hydratedAnimMatchRef.current === matchId) return;
+    hydratedAnimMatchRef.current = matchId;
+    const saved = loadAnimationConfig(matchId);
+    const savedJson = JSON.stringify(saved);
+    const currentJson = JSON.stringify(useScoreboardStore.getState().animationConfig);
+    if (savedJson !== currentJson) {
+      pendingAnimSnapshotRef.current = savedJson;
+      setAnimationConfig(saved);
+    }
+    channelRef.current?.send("animation-config", saved);
+  }, [matchId, setAnimationConfig]);
+
+  // Persist & broadcast animation config immediately on user change (never clobber during hydration)
+  useEffect(() => {
+    if (!matchId || hydratedAnimMatchRef.current !== matchId) return;
+    const currentJson = JSON.stringify(animationConfig);
+    if (pendingAnimSnapshotRef.current !== null) {
+      if (currentJson !== pendingAnimSnapshotRef.current) {
+        return;
+      }
+      pendingAnimSnapshotRef.current = null;
       return;
     }
+    saveAnimationConfig(matchId, animationConfig);
+    channelRef.current?.send("animation-config", animationConfig);
+  }, [animationConfig, matchId]);
+
+  // ─── 1. Team 1 ────────────────────────────────────────────────────────────
+  useEffect(() => {
+    if (!team1.id || !matchId) return;
+
+    channelRef.current?.send("team-state", {
+      team1,
+      team2: useScoreboardStore.getState().team2,
+    });
 
     const timer = setTimeout(async () => {
       setSavingStatus(true);
-      console.log("[useAutoSave] saving team1 id:", team1.id, "score:", team1.score);
       await updateTeam(team1.id as string, {
-        name:        team1.name,
-        score:       team1.score,
-        name_color:  team1.nameColor,
+        name: team1.name,
+        score: team1.score,
+        name_color: team1.nameColor,
         score_color: team1.scoreColor,
       });
       setSavingStatus(false);
@@ -63,18 +108,19 @@ export function useAutoSave() {
 
   // ─── 2. Team 2 ────────────────────────────────────────────────────────────
   useEffect(() => {
-    if (!team2.id || !matchId) {
-      console.warn("[useAutoSave] team2 skip — id:", team2.id, "matchId:", matchId);
-      return;
-    }
+    if (!team2.id || !matchId) return;
+
+    channelRef.current?.send("team-state", {
+      team1: useScoreboardStore.getState().team1,
+      team2,
+    });
 
     const timer = setTimeout(async () => {
       setSavingStatus(true);
-      console.log("[useAutoSave] saving team2 id:", team2.id, "score:", team2.score);
       await updateTeam(team2.id as string, {
-        name:        team2.name,
-        score:       team2.score,
-        name_color:  team2.nameColor,
+        name: team2.name,
+        score: team2.score,
+        name_color: team2.nameColor,
         score_color: team2.scoreColor,
       });
       setSavingStatus(false);
@@ -85,20 +131,17 @@ export function useAutoSave() {
 
   // ─── 3. Layout settings ───────────────────────────────────────────────────
   useEffect(() => {
-    if (!layout.id || !matchId) {
-      console.warn("[useAutoSave] layout skip — id:", layout.id, "matchId:", matchId);
-      return;
-    }
+    if (!layout.id || !matchId) return;
 
     const timer = setTimeout(async () => {
       setSavingStatus(true);
       await updateLayout(layout.id as string, {
-        name_font_size:        layout.teamNameSize,
-        score_font_size:       layout.scoreSize,
-        background_image_url:  layout.backgroundImageUrl,
-        name_font_family:      layout.nameFontFamily,
-        name_custom_font_url:  layout.nameCustomFontUrl,
-        score_font_family:     layout.scoreFontFamily,
+        name_font_size: layout.teamNameSize,
+        score_font_size: layout.scoreSize,
+        background_image_url: layout.backgroundImageUrl,
+        name_font_family: layout.nameFontFamily,
+        name_custom_font_url: layout.nameCustomFontUrl,
+        score_font_family: layout.scoreFontFamily,
         score_custom_font_url: layout.scoreCustomFontUrl,
       });
       setSavingStatus(false);
@@ -117,16 +160,13 @@ export function useAutoSave() {
 
       const promises = keys.map((key) => {
         const el = elements[key];
-        if (!el.id) {
-          console.warn("[useAutoSave] element", key, "has no id — skipping");
-          return Promise.resolve();
-        }
+        if (!el.id) return Promise.resolve();
         return updateElement(el.id, {
-          pos_x:  el.x,
-          pos_y:  el.y,
-          width:  el.width,
+          pos_x: el.x,
+          pos_y: el.y,
+          width: el.width,
           height: el.height,
-          align:  el.align,
+          align: el.align,
         });
       });
 
@@ -137,69 +177,76 @@ export function useAutoSave() {
     return () => clearTimeout(timer);
   }, [elements, layout.id, matchId, setSavingStatus]);
 
-  // ─── 5. Custom Elements ───────────────────────────────────────────────────
+  // ─── 5. Custom Elements (with dirty-element diffing) ──────────────────────
   useEffect(() => {
     if (!matchId) return;
 
-    // Immediately broadcast to OBS overlay for zero-latency real-time styling
-    if (channelRef.current) {
-      channelRef.current.send({
-        type: "broadcast",
-        event: "custom-elements",
-        payload: customElements,
-      });
-    }
-
-    // Sanitize any non-UUID IDs (e.g. legacy 'custom_...' IDs)
-    const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-    const hasInvalidId = customElements.some(el => !UUID_REGEX.test(el.id));
-    if (hasInvalidId) {
-      setCustomElements(customElements.map(el => {
-        if (!UUID_REGEX.test(el.id)) {
-          const newId = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-            ? crypto.randomUUID()
-            : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
-                const r = (Math.random() * 16) | 0;
-                const v = c === "x" ? r : (r & 0x3) | 0x8;
-                return v.toString(16);
-              });
-          return { ...el, id: newId };
-        }
-        return el;
-      }));
+    // Seed snapshots on initial hydration of a match so we don't needlessly upsert untouched rows
+    if (hydratedMatchIdRef.current !== matchId) {
+      hydratedMatchIdRef.current = matchId;
+      prevCustomSnapshotsRef.current = new Map(
+        customElements.map((el) => [el.id, JSON.stringify(el)])
+      );
       return;
     }
 
+    // Immediately broadcast to OBS overlay for zero-latency real-time sync
+    channelRef.current?.send("custom-elements", customElements);
+
+    // Sanitize any non-UUID IDs (e.g. legacy 'custom_...' IDs)
+    const hasInvalidId = customElements.some((el) => !UUID_V4_REGEX.test(el.id));
+    if (hasInvalidId) {
+      setCustomElements(
+        customElements.map((el) =>
+          UUID_V4_REGEX.test(el.id) ? el : { ...el, id: generateUUID() }
+        )
+      );
+      return;
+    }
+
+    const dirtyElements = computeDirtyElements(prevCustomSnapshotsRef.current, customElements);
+
+    // Always prune deleted IDs from snapshot cache
+    const currentIds = new Set(customElements.map((el) => el.id));
+    for (const cachedId of prevCustomSnapshotsRef.current.keys()) {
+      if (!currentIds.has(cachedId)) {
+        prevCustomSnapshotsRef.current.delete(cachedId);
+      }
+    }
+
+    if (dirtyElements.length === 0) return;
+
     const timerId = setTimeout(async () => {
       setSavingStatus(true);
-      const promises = customElements.map(el =>
-        import("@/lib/supabase/dbUpdates").then(m => m.upsertCustomElement({
-          id: el.id,
-          match_id: matchId,
-          type: el.type,
-          content: el.content,
-          font_family: el.fontFamily,
-          custom_font_url: el.customFontUrl,
-          font_size: el.fontSize,
-          color: el.color,
-          pos_x: el.x,
-          pos_y: el.y,
-          width: el.width,
-          height: el.height,
-          align: el.align,
-          rotation: el.rotation,
-          is_locked: el.isLocked,
-        }))
+      const { upsertCustomElement } = await import("@/lib/supabase/dbUpdates");
+      await Promise.all(
+        dirtyElements.map((el) =>
+          upsertCustomElement({
+            id: el.id,
+            match_id: matchId,
+            type: el.type,
+            content: el.content,
+            font_family: el.fontFamily,
+            custom_font_url: el.customFontUrl,
+            font_size: el.fontSize,
+            color: el.color,
+            pos_x: el.x,
+            pos_y: el.y,
+            width: el.width,
+            height: el.height,
+            align: el.align,
+            rotation: el.rotation,
+            is_locked: el.isLocked,
+            metadata: el.metadata ?? {},
+          })
+        )
       );
-      await Promise.all(promises);
+      for (const el of dirtyElements) {
+        prevCustomSnapshotsRef.current.set(el.id, JSON.stringify(el));
+      }
       setSavingStatus(false);
     }, 500);
 
     return () => clearTimeout(timerId);
   }, [customElements, matchId, setSavingStatus, setCustomElements]);
-
-  // ─── 7. Match status (Visibility) ─────────────────────────────────────────
-  // Note: We no longer save visibility to match.status because the database
-  // has a check constraint restricting status to ('draft', 'live', 'archived').
-  // Instead, visibility is managed dynamically via Realtime Broadcasts.
 }

@@ -11,6 +11,12 @@
 :root {
   --background: #0C0C0C;
   --foreground: #ededed;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --duration-press: 140ms;
+  --duration-popover: 160ms;
+  --duration-ui: 220ms;
 }
 
 body {
@@ -56,16 +62,16 @@ body {
 }
 
 .animate-slide-up-in {
-  animation: slideUpIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: slideUpIn 220ms var(--ease-out) forwards;
 }
 .animate-slide-up-out {
-  animation: slideUpOut 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: slideUpOut 220ms var(--ease-out) forwards;
 }
 .animate-slide-down-in {
-  animation: slideDownIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: slideDownIn 220ms var(--ease-out) forwards;
 }
 .animate-slide-down-out {
-  animation: slideDownOut 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: slideDownOut 220ms var(--ease-out) forwards;
 }
 
 /* -- Team Name 3D Flip Animations -- */
@@ -78,11 +84,11 @@ body {
   100% { transform: perspective(1000px) rotateX(0deg); opacity: 1; }
 }
 .animate-flip-out {
-  animation: flipOutX 0.4s cubic-bezier(0.55, 0.085, 0.68, 0.53) forwards;
+  animation: flipOutX 220ms var(--ease-out) forwards;
   backface-visibility: hidden;
 }
 .animate-flip-in {
-  animation: flipInX 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
+  animation: flipInX 220ms var(--ease-out) forwards;
   backface-visibility: hidden;
 }
 
@@ -93,4 +99,145 @@ body {
 }
 .animate-marquee-pingpong {
   animation: scrollPingPong var(--scroll-duration, 4s) cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite alternate;
+}
+
+/* ── Modal & Popover Entrance Animations ── */
+@keyframes modalBackdropIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes modalDialogIn {
+  from { opacity: 0; transform: scale(0.95) translateY(6px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes popoverIn {
+  from { opacity: 0; transform: scale(0.96) translateY(-4px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.animate-modal-backdrop {
+  animation: modalBackdropIn 180ms var(--ease-out) both;
+}
+
+.animate-modal-dialog {
+  animation: modalDialogIn 220ms var(--ease-out) both;
+}
+
+.animate-popover-in {
+  animation: popoverIn 160ms var(--ease-out) both;
+}
+
+/* ── Icon Swap Micro-Feedback ── */
+@keyframes iconSwapIn {
+  from { opacity: 0; transform: scale(0.75); filter: blur(2px); }
+  to { opacity: 1; transform: scale(1); filter: blur(0); }
+}
+
+.animate-icon-swap {
+  animation: iconSwapIn 160ms var(--ease-out) both;
+}
+
+/* ── Broadcast Text & Score Preset Keyframes (Originkit + Esports) ── */
+@keyframes textMorphIn {
+  0% { opacity: 0; transform: scale(0.92); filter: blur(6px); }
+  100% { opacity: 1; transform: scale(1); filter: blur(0); }
+}
+
+@keyframes textMorphOut {
+  0% { opacity: 1; transform: scale(1); filter: blur(0); }
+  100% { opacity: 0; transform: scale(1.06); filter: blur(6px); }
+}
+
+@keyframes blobCharIn {
+  0% { opacity: 0; transform: scale(0.55) translateY(28%); filter: blur(6px); }
+  65% { opacity: 1; transform: scale(1.12) translateY(-4%); filter: blur(0); }
+  100% { opacity: 1; transform: scale(1) translateY(0); filter: blur(0); }
+}
+
+@keyframes scrollWaveCharIn {
+  0% { opacity: 0; transform: translateY(105%) rotate(4deg); filter: blur(4px); }
+  100% { opacity: 1; transform: translateY(0) rotate(0deg); filter: blur(0); }
+}
+
+@keyframes glitchSliceIn {
+  0% { opacity: 0; transform: translateX(-8px) skewX(-12deg); }
+  30% { opacity: 1; transform: translateX(6px) skewX(8deg); }
+  55% { transform: translateX(-4px) skewX(-4deg); }
+  80% { transform: translateX(2px) skewX(2deg); }
+  100% { opacity: 1; transform: translateX(0) skewX(0deg); }
+}
+
+@keyframes scorePopBounce {
+  0% { opacity: 0.7; transform: scale(0.76); }
+  55% { opacity: 1; transform: scale(1.24); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+.animate-text-morph-in {
+  animation: textMorphIn var(--anim-duration, 280ms) var(--ease-out) both;
+}
+
+.animate-text-morph-out {
+  animation: textMorphOut var(--anim-duration, 280ms) var(--ease-out) both;
+}
+
+.animate-blob-char {
+  animation: blobCharIn var(--anim-duration, 380ms) cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.animate-scroll-wave-char {
+  animation: scrollWaveCharIn var(--anim-duration, 340ms) var(--ease-out) both;
+}
+
+.animate-glitch-slice {
+  animation: glitchSliceIn var(--anim-duration, 240ms) var(--ease-out) both;
+}
+
+.animate-score-pop {
+  animation: scorePopBounce var(--anim-duration, 260ms) cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+/* ── Reduced Motion Fallbacks ── */
+@keyframes reducedFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes reducedFadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-slide-up-in,
+  .animate-slide-down-in,
+  .animate-flip-in,
+  .animate-text-morph-in,
+  .animate-blob-char,
+  .animate-scroll-wave-char,
+  .animate-glitch-slice,
+  .animate-score-pop {
+    animation: reducedFadeIn 180ms ease forwards;
+  }
+
+  .animate-slide-up-out,
+  .animate-slide-down-out,
+  .animate-flip-out,
+  .animate-text-morph-out {
+    animation: reducedFadeOut 180ms ease forwards;
+  }
+
+  .animate-modal-backdrop,
+  .animate-modal-dialog,
+  .animate-popover-in,
+  .animate-icon-swap {
+    animation: reducedFadeIn 160ms ease both;
+  }
+
+  .animate-marquee,
+  .animate-marquee-pingpong {
+    animation: none;
+  }
 }
