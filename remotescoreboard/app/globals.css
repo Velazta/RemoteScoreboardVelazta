@@ -199,6 +199,128 @@ body {
   animation: scorePopBounce var(--anim-duration, 260ms) cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
+/* ── Running Text Broadcast Marquee Engine (GPU-composited) ── */
+@keyframes tickerMarqueeLeft {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-50%, 0, 0); }
+}
+
+@keyframes tickerMarqueeRight {
+  0% { transform: translate3d(-50%, 0, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+
+@keyframes tickerPingPong {
+  0%, 10% { transform: translate3d(0px, 0, 0); }
+  50%, 60% { transform: translate3d(var(--ticker-pp-end, 0px), 0, 0); }
+  100% { transform: translate3d(0px, 0, 0); }
+}
+
+@keyframes tickerVerticalUp {
+  0% { transform: translate3d(0, 100%, 0); opacity: 0; }
+  14%, 84% { transform: translate3d(0, 0%, 0); opacity: 1; }
+  100% { transform: translate3d(0, -100%, 0); opacity: 0; }
+}
+
+/* ── High-Impact Flash Broadcast Alert (Kedap-Kedip / Strobe) ── */
+@keyframes tickerFlashSlam {
+  0% { opacity: 0; transform: scale(0.95); }
+  55% { opacity: 1; transform: scale(1.015); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes tickerFlashStrobe {
+  0%, 100% {
+    box-shadow: 0 0 18px rgba(251, 191, 36, 0.7), 0 0 42px rgba(245, 158, 11, 0.45);
+    filter: brightness(1);
+  }
+  50% {
+    box-shadow: 0 0 32px rgba(239, 68, 68, 0.92), 0 0 68px rgba(251, 191, 36, 0.72);
+    filter: brightness(1.16);
+  }
+}
+
+@keyframes tickerFlashBgPulse {
+  0%, 100% { opacity: 0.94; }
+  50% { opacity: 1; }
+}
+
+@keyframes tickerFlashSweep {
+  0% { transform: translate3d(-120%, 0, 0) skewX(-24deg); }
+  100% { transform: translate3d(260%, 0, 0) skewX(-24deg); }
+}
+
+@keyframes tickerFlashBadgeBlink {
+  0%, 100% {
+    background-color: #09090b;
+    color: #fde047;
+    box-shadow: 0 0 12px rgba(253, 224, 71, 0.65);
+  }
+  50% {
+    background-color: #dc2626;
+    color: #ffffff;
+    box-shadow: 0 0 22px rgba(239, 68, 68, 0.95);
+  }
+}
+
+.ticker-flash-shell {
+  animation:
+    tickerFlashSlam 260ms var(--ease-out) both,
+    tickerFlashStrobe 520ms ease-in-out infinite;
+}
+
+.ticker-flash-bg {
+  animation: tickerFlashBgPulse 520ms ease-in-out infinite;
+}
+
+.ticker-flash-sweep {
+  animation: tickerFlashSweep 1.15s linear infinite;
+}
+
+.ticker-flash-badge {
+  animation: tickerFlashBadgeBlink 480ms steps(2, end) infinite;
+}
+
+.ticker-edge-fade {
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 7%, #000 93%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 7%, #000 93%, transparent 100%);
+}
+
+.ticker-mode-led {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.14) 1px, transparent 1px);
+  background-size: 4px 4px;
+  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.ticker-mode-tape {
+  border-top: 2px solid rgba(245, 158, 11, 0.85);
+  border-bottom: 2px solid rgba(245, 158, 11, 0.85);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.035) 0px,
+    rgba(255, 255, 255, 0.035) 6px,
+    transparent 6px,
+    transparent 12px
+  );
+}
+
+.ticker-mode-glass {
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 8px 24px rgba(0, 0, 0, 0.42);
+}
+
+.ticker-checkerboard {
+  background-color: #161619;
+  background-image:
+    linear-gradient(45deg, #25252a 25%, transparent 25%),
+    linear-gradient(-45deg, #25252a 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #25252a 75%),
+    linear-gradient(-45deg, transparent 75%, #25252a 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0px;
+}
+
 /* ── Reduced Motion Fallbacks ── */
 @keyframes reducedFadeIn {
   from { opacity: 0; }
@@ -237,7 +359,12 @@ body {
   }
 
   .animate-marquee,
-  .animate-marquee-pingpong {
-    animation: none;
+  .animate-marquee-pingpong,
+  .ticker-track-animated,
+  .ticker-flash-shell,
+  .ticker-flash-bg,
+  .ticker-flash-sweep,
+  .ticker-flash-badge {
+    animation: none !important;
   }
 }

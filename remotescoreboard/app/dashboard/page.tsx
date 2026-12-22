@@ -11,11 +11,13 @@ import gsap from "gsap";
 import { useScoreboardInit } from "@/hooks/useScoreboardInit";
 import { useAutoSave } from "@/hooks/useAutoSave";
 import { useTimerAutoSave } from "@/hooks/useTimerAutoSave";
+import { useRunningTextAutoSave } from "@/hooks/useRunningTextAutoSave";
 
 export default function DashboardPage() {
   useScoreboardInit(); // Panggil hook inisialisasi di sini
   useAutoSave(); // Auto-save trigger
   useTimerAutoSave();
+  useRunningTextAutoSave();
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {

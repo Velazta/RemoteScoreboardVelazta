@@ -169,6 +169,32 @@ export function renameGroupRow(
   });
 }
 
+/**
+ * Merges a filtered view's mutated rows back into the full board layout without
+ * losing rows or grouped panels that belong to currently hidden scenes.
+ */
+export function mergeFilteredBoardRows(
+  fullRows: BoardRow[],
+  nextVisibleRows: BoardRow[],
+  visiblePanelIds: string[]
+): BoardRow[] {
+  const visibleSet = new Set(visiblePanelIds);
+  const preservedHiddenRows: BoardRow[] = [];
+
+  for (const row of fullRows) {
+    const hiddenItems = row.items.filter((id) => !visibleSet.has(id));
+    if (hiddenItems.length > 0) {
+      preservedHiddenRows.push({
+        id: row.id,
+        title: hiddenItems.length > 1 ? row.title : undefined,
+        items: hiddenItems,
+      });
+    }
+  }
+
+  return [...preservedHiddenRows, ...nextVisibleRows];
+}
+
 export function loadPersistedBoardLayout(matchId: string | null): PersistedBoardLayout {
   if (typeof window === "undefined" || !matchId) {
     return { version: 1, rows: [], panelTitles: {} };

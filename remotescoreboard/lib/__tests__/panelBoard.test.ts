@@ -6,6 +6,7 @@ import {
   ungroupPanel,
   moveRowByDelta,
   renameGroupRow,
+  mergeFilteredBoardRows,
   type BoardRow,
 } from "../panelBoard";
 
@@ -91,5 +92,20 @@ describe("panelBoard engine", () => {
 
     const moved = moveRowByDelta(renamed, "r2", -1);
     expect(moved.map((r) => r.id)).toEqual(["r2", "r1"]);
+  });
+
+  test("mergeFilteredBoardRows preserves unshown scene rows when mutating inside a filtered scene", () => {
+    const fullRows: BoardRow[] = [
+      { id: "r1", title: "Teams", items: ["team1", "team2"] },
+      { id: "r2", items: ["el:s2a"] },
+      { id: "r3", items: ["el:s2b"] },
+    ];
+    const filteredNext: BoardRow[] = [
+      { id: "r2", title: "Hooks", items: ["el:s2a", "el:s2b"] },
+    ];
+    const merged = mergeFilteredBoardRows(fullRows, filteredNext, ["el:s2a", "el:s2b"]);
+    expect(merged).toHaveLength(2);
+    expect(merged[0]).toEqual({ id: "r1", title: "Teams", items: ["team1", "team2"] });
+    expect(merged[1]).toEqual({ id: "r2", title: "Hooks", items: ["el:s2a", "el:s2b"] });
   });
 });

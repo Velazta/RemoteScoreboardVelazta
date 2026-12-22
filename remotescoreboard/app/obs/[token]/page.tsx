@@ -1,20 +1,23 @@
 "use client";
 
-import React, { use } from "react";
+import React, { Suspense, use } from "react";
+import { useSearchParams } from "next/navigation";
 import { useScoreboardStore } from "@/store/useScoreboardStore";
+import { useRunningTextStore } from "@/store/useRunningTextStore";
 import { useScoreboardRealtime } from "@/hooks/useScoreboardRealtime";
 import { getTextFillStyle, getDropShadowFilter } from "@/lib/textStyleHelper";
 import { parseCounterValue } from "@/lib/scoreboardHelpers";
+import { getElementSceneId, isValidPreviewSceneId } from "@/lib/sceneHelpers";
+import type { PreviewSceneId } from "@/types/scene";
 import AnimatedScore from "@/components/dashboard/AnimatedScore";
 import AnimatedTeamName from "@/components/dashboard/AnimatedTeamName";
+import RunningTextBar from "@/components/dashboard/RunningTextBar";
 
 // ---------------------------------------------------------------------------
-// OBS Overlay Page — /obs/[token]
+// OBS Overlay Page — /obs/[token]?scene=main|scene-2|scene-3
 //
-// Coordinate system: same as the 1920×1080 scoreboard canvas.
-// X/Y stored in db are top-left anchors in the 1920×1080 space.
-// We convert to %-of-viewport so OBS sees pixel-accurate positions at
-// any resolution while keeping 1920×1080 as the design baseline.
+// Coordinate system: same as the 1920x1080 scoreboard canvas.
+// X/Y stored in db are top-left anchors in the 1920x1080 space.
 // ---------------------------------------------------------------------------
 
 const CANVAS_W = 1920;
@@ -24,55 +27,73 @@ interface ObsOverlayPageProps {
   params: Promise<{ token: string }>;
 }
 
-export default function ObsOverlayPage({ params }: ObsOverlayPageProps) {
-  const resolvedParams = use(params);
-  const obsToken = resolvedParams.token;
-
+function ObsOverlayCanvas({ obsToken }: { obsToken: string }) {
   useScoreboardRealtime(obsToken);
 
-  const { layout, team1, team2, elements, customElements, animationConfig, isElementsVisible } = useScoreboardStore();
+  const searchParams = useSearchParams();
+  const rawScene = searchParams.get("scene");
+  const sceneId: PreviewSceneId = isValidPreviewSceneId(rawScene) ? rawScene : "main";
+  const isMainScene = sceneId === "main";
 
-  // Convert absolute 1920×1080 coordinates to viewport-percentage.
-  // NO vertical centering transform — anchor is the TOP-LEFT of the text box,
-  // matching the behaviour in ScoreboardPreview.tsx.
+  const {
+    layout,
+    team1,
+    team2,
+    elements,
+    customElements,
+    animationConfig,
+    scenes,
+    isElementsVisible,
+  } = useScoreboardStore();
+  const runningTextConfig = useRunningTextStore((s) => s.config);
+  const runningTextFlash = useRunningTextStore((s) => s.flashMessage);
+
+  const targetScene = scenes.find((s) => s.id === sceneId);
+  const isSceneVisible = targetScene
+    ? targetScene.isVisible
+    : isMainScene
+    ? isElementsVisible
+    : true;
+  const sceneBgUrl = isMainScene
+    ? layout.backgroundImageUrl ?? targetScene?.backgroundImageUrl ?? null
+    : targetScene?.backgroundImageUrl ?? null;
+
+  const sceneCustomElements = customElements.filter(
+    (el) => getElementSceneId(el.metadata) === sceneId
+  );
+
+  const isTickerPinnedHere = runningTextConfig.pinnedSceneId === sceneId;
+  const isPinnedTickerVisible = isTickerPinnedHere && (isSceneVisible || Boolean(runningTextFlash));
+
   const getStyle = (key: keyof typeof elements): React.CSSProperties => {
     const el = elements[key];
     return {
       position: "absolute",
-      left:      `${(el.x     / CANVAS_W) * 100}%`,
-      top:       `${(el.y     / CANVAS_H) * 100}%`,
-      width:     `${(el.width / CANVAS_W) * 100}%`,
+      left: `${(el.x / CANVAS_W) * 100}%`,
+      top: `${(el.y / CANVAS_H) * 100}%`,
+      width: `${(el.width / CANVAS_W) * 100}%`,
       textAlign: el.align as React.CSSProperties["textAlign"],
       whiteSpace: "nowrap",
     };
   };
 
-  // Font size: stored value is in the 1920×1080 coordinate space.
-  // Converting to vh keeps the same visual proportion in OBS
-  // (OBS browser source = 1920×1080 → 1 vh = 10.8 px → 90px = 8.333vh).
-  const nameFontSize  = `${(layout.teamNameSize / CANVAS_H) * 100}vh`;
-  const scoreFontSize = `${(layout.scoreSize    / CANVAS_H) * 100}vh`;
+  const nameFontSize = `${(layout.teamNameSize / CANVAS_H) * 100}vh`;
+  const scoreFontSize = `${(layout.scoreSize / CANVAS_H) * 100}vh`;
 
   return (
-    <>
-      <style dangerouslySetInnerHTML={{ __html: `
-        html, body {
-          background-color: transparent !important;
-          background: transparent !important;
-          overflow: hidden !important;
-        }
-      `}} />
-      <main
-        className="w-screen h-screen overflow-hidden relative"
-        style={{
-          backgroundColor: "transparent",
-        }}
-      >
-      {layout.backgroundImageUrl && (
+    <main
+      className="w-screen h-screen overflow-hidden relative"
+      style={{
+        backgroundColor: "transparent",
+      }}
+    >
+      {/* Background: on S2/S3 fades out together with scene visibility; on S1 stays visible */}
+      {sceneBgUrl && (
         <img
-          src={layout.backgroundImageUrl}
+          src={sceneBgUrl}
           alt="Overlay Background"
-          className="absolute inset-0 w-full h-full object-cover z-0"
+          className="absolute inset-0 w-full h-full object-cover z-0 transition-opacity duration-[260ms]"
+          style={{ opacity: !isMainScene && !isSceneVisible ? 0 : 1 }}
           draggable={false}
         />
       )}
@@ -80,89 +101,90 @@ export default function ObsOverlayPage({ params }: ObsOverlayPageProps) {
       <div
         className="absolute inset-0 w-full h-full z-10 transition-[opacity,transform] duration-[260ms] ease-[cubic-bezier(0.23,1,0.32,1)]"
         style={{
-          opacity: isElementsVisible ? 1 : 0,
-          transform: isElementsVisible ? "translateY(0)" : "translateY(-10px)",
+          opacity: isSceneVisible ? 1 : 0,
+          transform: isSceneVisible ? "translateY(0)" : "translateY(-10px)",
           pointerEvents: "none",
         }}
       >
-        {/* Team 1 Name */}
-        <div
-          style={{
-            ...getStyle("team1_name"),
-            fontFamily: layout.nameFontFamily || "Montserrat",
-            fontSize:   nameFontSize,
-            fontWeight: 700,
-            filter:     getDropShadowFilter(team1.nameColor),
-          }}
-        >
-          <AnimatedTeamName
-            value={team1.name}
-            align={elements.team1_name.align}
-            preset={animationConfig.teamName}
-            speed={animationConfig.speed}
-            style={getTextFillStyle(team1.nameColor)}
-          />
-        </div>
+        {/* Default Team 1 & Team 2 (S1 Main Scoreboard only) */}
+        {isMainScene ? (
+          <>
+            <div
+              style={{
+                ...getStyle("team1_name"),
+                fontFamily: layout.nameFontFamily || "Montserrat",
+                fontSize: nameFontSize,
+                fontWeight: 700,
+                filter: getDropShadowFilter(team1.nameColor),
+              }}
+            >
+              <AnimatedTeamName
+                value={team1.name}
+                align={elements.team1_name.align}
+                preset={animationConfig.teamName}
+                speed={animationConfig.speed}
+                style={getTextFillStyle(team1.nameColor)}
+              />
+            </div>
 
-        {/* Team 1 Score */}
-        <div
-          style={{
-            ...getStyle("team1_score"),
-            fontFamily: layout.scoreFontFamily || "Montserrat",
-            fontSize:   scoreFontSize,
-            fontWeight: 700,
-            filter:     getDropShadowFilter(team1.scoreColor),
-          }}
-        >
-          <AnimatedScore
-            value={team1.score}
-            align={elements.team1_score.align}
-            preset={animationConfig.score}
-            speed={animationConfig.speed}
-            style={getTextFillStyle(team1.scoreColor)}
-          />
-        </div>
+            <div
+              style={{
+                ...getStyle("team1_score"),
+                fontFamily: layout.scoreFontFamily || "Montserrat",
+                fontSize: scoreFontSize,
+                fontWeight: 700,
+                filter: getDropShadowFilter(team1.scoreColor),
+              }}
+            >
+              <AnimatedScore
+                value={team1.score}
+                align={elements.team1_score.align}
+                preset={animationConfig.score}
+                speed={animationConfig.speed}
+                style={getTextFillStyle(team1.scoreColor)}
+              />
+            </div>
 
-        {/* Team 2 Name */}
-        <div
-          style={{
-            ...getStyle("team2_name"),
-            fontFamily: layout.nameFontFamily || "Montserrat",
-            fontSize:   nameFontSize,
-            fontWeight: 700,
-            filter:     getDropShadowFilter(team2.nameColor),
-          }}
-        >
-          <AnimatedTeamName
-            value={team2.name}
-            align={elements.team2_name.align}
-            preset={animationConfig.teamName}
-            speed={animationConfig.speed}
-            style={getTextFillStyle(team2.nameColor)}
-          />
-        </div>
+            <div
+              style={{
+                ...getStyle("team2_name"),
+                fontFamily: layout.nameFontFamily || "Montserrat",
+                fontSize: nameFontSize,
+                fontWeight: 700,
+                filter: getDropShadowFilter(team2.nameColor),
+              }}
+            >
+              <AnimatedTeamName
+                value={team2.name}
+                align={elements.team2_name.align}
+                preset={animationConfig.teamName}
+                speed={animationConfig.speed}
+                style={getTextFillStyle(team2.nameColor)}
+              />
+            </div>
 
-        {/* Team 2 Score */}
-        <div
-          style={{
-            ...getStyle("team2_score"),
-            fontFamily: layout.scoreFontFamily || "Montserrat",
-            fontSize:   scoreFontSize,
-            fontWeight: 700,
-            filter:     getDropShadowFilter(team2.scoreColor),
-          }}
-        >
-          <AnimatedScore
-            value={team2.score}
-            align={elements.team2_score.align}
-            preset={animationConfig.score}
-            speed={animationConfig.speed}
-            style={getTextFillStyle(team2.scoreColor)}
-          />
-        </div>
+            <div
+              style={{
+                ...getStyle("team2_score"),
+                fontFamily: layout.scoreFontFamily || "Montserrat",
+                fontSize: scoreFontSize,
+                fontWeight: 700,
+                filter: getDropShadowFilter(team2.scoreColor),
+              }}
+            >
+              <AnimatedScore
+                value={team2.score}
+                align={elements.team2_score.align}
+                preset={animationConfig.score}
+                speed={animationConfig.speed}
+                style={getTextFillStyle(team2.scoreColor)}
+              />
+            </div>
+          </>
+        ) : null}
 
-        {/* Custom Elements (Text+, Image, Counter, Extra Team) */}
-        {customElements.map((el) => {
+        {/* Custom Elements assigned to this scene */}
+        {sceneCustomElements.map((el) => {
           const style: React.CSSProperties = {
             position: "absolute",
             left: `${(el.x / CANVAS_W) * 100}%`,
@@ -287,7 +309,49 @@ export default function ObsOverlayPage({ params }: ObsOverlayPageProps) {
           );
         })}
       </div>
+
+      {/* Pinned Running Text Bar — exact 1920x1080 coordinates synced 1:1 with Preview; Flash interrupts even if scene is hidden */}
+      {isTickerPinnedHere ? (
+        <div
+          className="absolute z-20 pointer-events-none transition-opacity duration-[260ms]"
+          style={{
+            left: `${(runningTextConfig.pinnedX / CANVAS_W) * 100}%`,
+            top: `${(runningTextConfig.pinnedY / CANVAS_H) * 100}%`,
+            width: `${(runningTextConfig.pinnedWidth / CANVAS_W) * 100}%`,
+            opacity: isPinnedTickerVisible ? 1 : 0,
+          }}
+        >
+          <RunningTextBar
+            config={runningTextConfig}
+            flashMessage={runningTextFlash}
+            mode="obs-pinned"
+          />
+        </div>
+      ) : null}
     </main>
+  );
+}
+
+export default function ObsOverlayPage({ params }: ObsOverlayPageProps) {
+  const resolvedParams = use(params);
+  const obsToken = resolvedParams.token;
+
+  return (
+    <>
+      <style
+        dangerouslySetInnerHTML={{
+          __html: `
+        html, body {
+          background-color: transparent !important;
+          background: transparent !important;
+          overflow: hidden !important;
+        }
+      `,
+        }}
+      />
+      <Suspense fallback={null}>
+        <ObsOverlayCanvas obsToken={obsToken} />
+      </Suspense>
     </>
   );
 }

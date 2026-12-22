@@ -22,6 +22,8 @@ import {
 } from "lucide-react";
 import { uploadCustomImage } from "@/lib/supabase/storage";
 import { useScoreboardStore, type CustomElementState } from "@/store/useScoreboardStore";
+import type { PreviewScene, PreviewSceneId } from "@/types/scene";
+import { getElementSceneId, getSceneShortCode } from "@/lib/sceneHelpers";
 import {
   clampCounterValue,
   groupExtraTeams,
@@ -35,6 +37,7 @@ import {
   ungroupPanel,
   moveRowByDelta,
   renameGroupRow,
+  mergeFilteredBoardRows,
   loadPersistedBoardLayout,
   savePersistedBoardLayout,
   type BoardRow,
@@ -340,6 +343,8 @@ export default function LiveControlBoard() {
   const team1 = useScoreboardStore((s) => s.team1);
   const team2 = useScoreboardStore((s) => s.team2);
   const customElements = useScoreboardStore((s) => s.customElements);
+  const scenes = useScoreboardStore((s) => s.scenes);
+  const activeSceneId = useScoreboardStore((s) => s.activeSceneId);
 
   const setTeam1Name = useScoreboardStore((s) => s.setTeam1Name);
   const setTeam1Score = useScoreboardStore((s) => s.setTeam1Score);
@@ -354,8 +359,24 @@ export default function LiveControlBoard() {
   const stepCounterElement = useScoreboardStore((s) => s.stepCounterElement);
   const setCounterElementValue = useScoreboardStore((s) => s.setCounterElementValue);
   const updateCustomElement = useScoreboardStore((s) => s.updateCustomElement);
+  const setElementSceneId = useScoreboardStore((s) => s.setElementSceneId);
   const deleteCustomElement = useScoreboardStore((s) => s.deleteCustomElement);
   const deleteExtraTeam = useScoreboardStore((s) => s.deleteExtraTeam);
+
+  const [sceneFilter, setSceneFilter] = useState<"all" | PreviewSceneId>("all");
+  const filterExists = sceneFilter === "all" || scenes.some((s) => s.id === sceneFilter);
+  const effectiveFilter: "all" | PreviewSceneId = filterExists ? sceneFilter : "all";
+  const hasMultiScenes = scenes.length > 1;
+  const addTargetSceneId: PreviewSceneId =
+    effectiveFilter !== "all" ? effectiveFilter : activeSceneId;
+  const addTargetSceneShort = getSceneShortCode(addTargetSceneId);
+
+  // Reset stale sceneFilter when a filtered scene is deleted so recreating that slot later won't hijack view
+  useEffect(() => {
+    if (!filterExists) {
+      queueMicrotask(() => setSceneFilter("all"));
+    }
+  }, [filterExists]);
 
   const [addDropdownOpen, setAddDropdownOpen] = useState(false);
   const addDropdownRef = useRef<HTMLDivElement>(null);
@@ -422,17 +443,26 @@ export default function LiveControlBoard() {
   }, [customElements]);
 
   const activePanelIds = useMemo(() => {
-    const ids: string[] = ["team1", "team2"];
+    const ids: string[] = [];
+    if (effectiveFilter === "all" || effectiveFilter === "main") {
+      ids.push("team1", "team2");
+    }
     for (const g of extraTeams) {
-      ids.push(`extra:${g.groupId}`);
+      const targetScene = getElementSceneId(g.nameEl.metadata);
+      if (effectiveFilter === "all" || targetScene === effectiveFilter) {
+        ids.push(`extra:${g.groupId}`);
+      }
     }
     for (const el of customElements) {
       if (el.type === "counter" || el.type === "text" || el.type === "image") {
-        ids.push(`el:${el.id}`);
+        const targetScene = getElementSceneId(el.metadata);
+        if (effectiveFilter === "all" || targetScene === effectiveFilter) {
+          ids.push(`el:${el.id}`);
+        }
       }
     }
     return ids;
-  }, [extraTeams, customElements]);
+  }, [extraTeams, customElements, effectiveFilter]);
 
   const rows = useMemo(
     () => reconcileBoardRows(savedRows, activePanelIds),
@@ -442,15 +472,19 @@ export default function LiveControlBoard() {
   const commitLayout = useCallback(
     (nextRows: BoardRow[], nextTitles?: Record<string, string>) => {
       const titlesToSave = nextTitles ?? panelTitles;
-      setSavedRows(nextRows);
+      const mergedRows =
+        effectiveFilter === "all"
+          ? nextRows
+          : mergeFilteredBoardRows(savedRows, nextRows, activePanelIds);
+      setSavedRows(mergedRows);
       if (nextTitles) setPanelTitles(nextTitles);
       savePersistedBoardLayout(matchId, {
         version: 1,
-        rows: nextRows,
+        rows: mergedRows,
         panelTitles: titlesToSave,
       });
     },
-    [matchId, panelTitles]
+    [matchId, panelTitles, effectiveFilter, savedRows, activePanelIds]
   );
 
   const getPanelDisplayName = useCallback(
@@ -548,11 +582,11 @@ export default function LiveControlBoard() {
     setReorderHoverKey(null);
   }, []);
 
-  // Add Element actions
+  // Add Element actions (target filtered scene when filtered, otherwise active preview scene)
   const handleAddCounter = () => {
     const count = customElements.filter((el) => el.type === "counter").length;
     const label = count === 0 ? "Generator" : `Counter ${count + 1}`;
-    addCounterElement({ label, min: 0, max: null, showLabel: false });
+    addCounterElement({ label, min: 0, max: null, showLabel: false, sceneId: addTargetSceneId });
     setAddDropdownOpen(false);
   };
 
@@ -561,6 +595,7 @@ export default function LiveControlBoard() {
     addCustomElement("text", {
       label: `Custom Text ${count + 1}`,
       content: "CUSTOM TEXT",
+      sceneId: addTargetSceneId,
     });
     setAddDropdownOpen(false);
   };
@@ -572,13 +607,55 @@ export default function LiveControlBoard() {
     addCustomElement("image", {
       label: `Image ${count + 1}`,
       content: "",
+      sceneId: addTargetSceneId,
     });
     setAddDropdownOpen(false);
   };
 
   const handleAddExtraTeam = () => {
-    addExtraTeam();
+    addExtraTeam({ sceneId: addTargetSceneId });
     setAddDropdownOpen(false);
+  };
+
+  const renderSceneBadge = (elementId: string | null, currentSceneId: PreviewSceneId) => {
+    if (!hasMultiScenes) return null;
+    const sc: PreviewScene | undefined = scenes.find((s) => s.id === currentSceneId) ?? scenes[0];
+    const accent = sc?.accentColor ?? "#a855f7";
+    const short = getSceneShortCode(currentSceneId);
+
+    if (!elementId) {
+      return (
+        <span
+          className="px-2 py-0.5 rounded-[6px] font-mono text-[10px] font-bold uppercase border shrink-0"
+          style={{
+            borderColor: `${accent}55`,
+            backgroundColor: `${accent}18`,
+            color: accent,
+          }}
+        >
+          {short}
+        </span>
+      );
+    }
+
+    return (
+      <select
+        aria-label="Target OBS preview scene"
+        value={currentSceneId}
+        onChange={(e) => setElementSceneId(elementId, e.target.value as PreviewSceneId)}
+        className={`px-2 py-1 rounded-[6px] font-mono text-[11px] font-bold bg-[#141418] border cursor-pointer shrink-0 ${FOCUS_RING}`}
+        style={{
+          borderColor: `${accent}66`,
+          color: accent,
+        }}
+      >
+        {scenes.map((scene) => (
+          <option key={scene.id} value={scene.id} className="bg-[#18181c] text-white">
+            {getSceneShortCode(scene.id)}: {scene.name}
+          </option>
+        ))}
+      </select>
+    );
   };
 
   // Render a single panel body (flat when grouped inside a table row, card-styled when standalone)
@@ -604,12 +681,15 @@ export default function LiveControlBoard() {
       return (
         <div key={panelId} {...dragProps} className={cellClass}>
           <div className="flex items-center justify-between gap-2 mb-5">
-            <EditablePanelTitle
-              value={title}
-              fallback="Team 1"
-              accentColor="#a855f7"
-              onSave={(next) => handleRenameStaticPanel("team1", next)}
-            />
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <EditablePanelTitle
+                value={title}
+                fallback="Team 1"
+                accentColor="#a855f7"
+                onSave={(next) => handleRenameStaticPanel("team1", next)}
+              />
+              {renderSceneBadge(null, "main")}
+            </div>
             <PanelHeaderActions
               panelId={panelId}
               rowId={rowId}
@@ -685,12 +765,15 @@ export default function LiveControlBoard() {
       return (
         <div key={panelId} {...dragProps} className={cellClass}>
           <div className="flex items-center justify-between gap-2 mb-5">
-            <EditablePanelTitle
-              value={title}
-              fallback="Team 2"
-              accentColor="#eab308"
-              onSave={(next) => handleRenameStaticPanel("team2", next)}
-            />
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <EditablePanelTitle
+                value={title}
+                fallback="Team 2"
+                accentColor="#eab308"
+                onSave={(next) => handleRenameStaticPanel("team2", next)}
+              />
+              {renderSceneBadge(null, "main")}
+            </div>
             <PanelHeaderActions
               panelId={panelId}
               rowId={rowId}
@@ -767,12 +850,15 @@ export default function LiveControlBoard() {
       return (
         <div key={panelId} {...dragProps} className={cellClass}>
           <div className="flex items-center justify-between gap-2 mb-5">
-            <EditablePanelTitle
-              value={extraGroup.label}
-              fallback="Extra Team"
-              accentColor={extraGroup.accentColor}
-              onSave={(next) => handleRenameExtraTeam(extraGroup, next)}
-            />
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <EditablePanelTitle
+                value={extraGroup.label}
+                fallback="Extra Team"
+                accentColor={extraGroup.accentColor}
+                onSave={(next) => handleRenameExtraTeam(extraGroup, next)}
+              />
+              {renderSceneBadge(extraGroup.nameEl.id, getElementSceneId(extraGroup.nameEl.metadata))}
+            </div>
             <PanelHeaderActions
               panelId={panelId}
               rowId={rowId}
@@ -862,16 +948,19 @@ export default function LiveControlBoard() {
       return (
         <div key={panelId} {...dragProps} className={cellClass}>
           <div className="flex items-center justify-between gap-2 mb-5">
-            <EditablePanelTitle
-              value={label}
-              fallback="Custom Counter"
-              accentColor={accent}
-              onSave={(next) =>
-                updateCustomElement(customEl.id, {
-                  metadata: { ...customEl.metadata, label: next },
-                })
-              }
-            />
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <EditablePanelTitle
+                value={label}
+                fallback="Custom Counter"
+                accentColor={accent}
+                onSave={(next) =>
+                  updateCustomElement(customEl.id, {
+                    metadata: { ...customEl.metadata, label: next },
+                  })
+                }
+              />
+              {renderSceneBadge(customEl.id, getElementSceneId(customEl.metadata))}
+            </div>
             <PanelHeaderActions
               panelId={panelId}
               rowId={rowId}
@@ -959,16 +1048,19 @@ export default function LiveControlBoard() {
       return (
         <div key={panelId} {...dragProps} className={cellClass}>
           <div className="flex items-center justify-between gap-2 mb-4">
-            <EditablePanelTitle
-              value={imgLabel}
-              fallback="Image Overlay"
-              accentColor={imgAccent}
-              onSave={(next) =>
-                updateCustomElement(customEl.id, {
-                  metadata: { ...customEl.metadata, label: next },
-                })
-              }
-            />
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <EditablePanelTitle
+                value={imgLabel}
+                fallback="Image Overlay"
+                accentColor={imgAccent}
+                onSave={(next) =>
+                  updateCustomElement(customEl.id, {
+                    metadata: { ...customEl.metadata, label: next },
+                  })
+                }
+              />
+              {renderSceneBadge(customEl.id, getElementSceneId(customEl.metadata))}
+            </div>
             <PanelHeaderActions
               panelId={panelId}
               rowId={rowId}
@@ -1053,16 +1145,19 @@ export default function LiveControlBoard() {
     return (
       <div key={panelId} {...dragProps} className={cellClass}>
         <div className="flex items-center justify-between gap-2 mb-5">
-          <EditablePanelTitle
-            value={textLabel}
-            fallback="Custom Text"
-            accentColor={textAccent}
-            onSave={(next) =>
-              updateCustomElement(customEl.id, {
-                metadata: { ...customEl.metadata, label: next },
-              })
-            }
-          />
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <EditablePanelTitle
+              value={textLabel}
+              fallback="Custom Text"
+              accentColor={textAccent}
+              onSave={(next) =>
+                updateCustomElement(customEl.id, {
+                  metadata: { ...customEl.metadata, label: next },
+                })
+              }
+            />
+            {renderSceneBadge(customEl.id, getElementSceneId(customEl.metadata))}
+          </div>
           <PanelHeaderActions
             panelId={panelId}
             rowId={rowId}
@@ -1117,7 +1212,7 @@ export default function LiveControlBoard() {
             className={`min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-[8px] bg-[#242428] hover:bg-red-500/15 border border-red-500/35 hover:border-red-500/60 text-red-400 hover:text-red-300 font-poppins text-xs sm:text-sm font-medium transition-colors cursor-pointer touch-manipulation ${FOCUS_RING}`}
           >
             <RotateCcw className="w-4 h-4" aria-hidden="true" />
-            <span>Reset Score</span>
+            <span>{hasMultiScenes ? "Reset All Scores" : "Reset Score"}</span>
           </button>
         </div>
 
@@ -1131,7 +1226,7 @@ export default function LiveControlBoard() {
             className={`min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-[8px] bg-purple-600 hover:bg-purple-500 text-white font-poppins text-xs sm:text-sm font-semibold tracking-wide transition-colors cursor-pointer touch-manipulation ${FOCUS_RING}`}
           >
             <Plus className="w-4 h-4" aria-hidden="true" />
-            <span>Add Element</span>
+            <span>{hasMultiScenes ? `Add Element (${addTargetSceneShort})` : "Add Element"}</span>
             <ChevronDown
               className={`w-4 h-4 transition-transform duration-150 ${
                 addDropdownOpen ? "rotate-180" : ""
@@ -1201,12 +1296,59 @@ export default function LiveControlBoard() {
         </div>
       </div>
 
-      {/* Subtle interaction guide (helps first-time operators discover Edge-style grouping) */}
-      <p className="text-xs text-zinc-400 font-poppins px-1">
-        Drag a panel handle onto the center of another panel to group them into a responsive table, or drop onto the divider lines between rows to reorder.
-      </p>
+      {/* Scene Filter Bar (visible when 2+ preview scenes exist) */}
+      {hasMultiScenes ? (
+        <div className="flex flex-wrap items-center gap-2 px-4 py-2.5 rounded-[10px] bg-[#161618] border border-white/10">
+          <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-400 mr-1">
+            Scene Filter:
+          </span>
+          <button
+            type="button"
+            aria-pressed={effectiveFilter === "all"}
+            onClick={() => setSceneFilter("all")}
+            className={`px-3 py-1.5 rounded-[7px] text-xs font-poppins font-medium transition-colors cursor-pointer border ${
+              effectiveFilter === "all"
+                ? "bg-white/12 text-white border-white/25"
+                : "bg-transparent text-zinc-400 hover:text-white border-white/10"
+            } ${FOCUS_RING}`}
+          >
+            All Scenes
+          </button>
+          {scenes.map((scene) => {
+            const isSel = effectiveFilter === scene.id;
+            const short = getSceneShortCode(scene.id);
+            return (
+              <button
+                key={scene.id}
+                type="button"
+                aria-pressed={isSel}
+                onClick={() => setSceneFilter(scene.id)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[7px] text-xs font-poppins font-medium transition-colors cursor-pointer border ${
+                  isSel
+                    ? "bg-white/12 text-white border-white/25"
+                    : "bg-transparent text-zinc-400 hover:text-white border-white/10"
+                } ${FOCUS_RING}`}
+              >
+                <span
+                  className="w-2 h-2 rounded-full"
+                  style={{ backgroundColor: scene.accentColor }}
+                  aria-hidden="true"
+                />
+                <span>
+                  {short} · {scene.name}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
 
       {/* Dynamic Panel Rows with Separated Reorder Lines & Center Group Drop Zones */}
+      {rows.length === 0 ? (
+        <div className="p-8 rounded-[12px] border border-dashed border-white/10 bg-[#161618]/70 text-center font-poppins text-xs text-zinc-400">
+          No control panels assigned to this scene yet. Click &quot;Add Element&quot; above or reassign an existing card badge to this scene.
+        </div>
+      ) : null}
       <div className="flex flex-col w-full">
         {rows.map((row, rowIndex) => {
           const isGrouped = row.items.length > 1;

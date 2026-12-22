@@ -7,6 +7,7 @@ import LiveControlBoard from "./LiveControlBoard";
 import ResetConfirmationModal from "./ResetConfirmationModal";
 import { useScoreboardStore } from "@/store/useScoreboardStore";
 import { acquireObsChannel, type SharedObsChannelHandle } from "@/lib/supabase/realtimeHub";
+import { DEFAULT_MAIN_SCENE, getSceneShortCode } from "@/lib/sceneHelpers";
 import { Eye, EyeOff } from "lucide-react";
 
 export default function LiveMatchControl() {
@@ -15,9 +16,14 @@ export default function LiveMatchControl() {
   const [modalStep, setModalStep] = useState<"caution" | "success">("caution");
 
   const obsToken = useScoreboardStore((s) => s.obsToken);
-  const isElementsVisible = useScoreboardStore((s) => s.isElementsVisible);
-  const toggleElementsVisible = useScoreboardStore((s) => s.toggleElementsVisible);
+  const scenes = useScoreboardStore((s) => s.scenes);
+  const activeSceneId = useScoreboardStore((s) => s.activeSceneId);
+  const toggleSceneVisibility = useScoreboardStore((s) => s.toggleSceneVisibility);
   const resetToDefault = useScoreboardStore((s) => s.resetToDefault);
+
+  const activeScene = scenes.find((s) => s.id === activeSceneId) ?? scenes[0] ?? DEFAULT_MAIN_SCENE;
+  const activeShort = getSceneShortCode(activeScene.id);
+  const isActiveSceneVisible = activeScene.isVisible;
 
   const channelRef = useRef<SharedObsChannelHandle | null>(null);
 
@@ -26,17 +32,15 @@ export default function LiveMatchControl() {
     setIsModalOpen(true);
   };
 
-  const isVisibleRef = useRef(isElementsVisible);
-  useEffect(() => {
-    isVisibleRef.current = isElementsVisible;
-  }, [isElementsVisible]);
-
   useEffect(() => {
     if (!obsToken) return;
     const handle = acquireObsChannel(obsToken);
 
     handle.on("request-visibility", () => {
-      handle.send("visibility", { isVisible: isVisibleRef.current });
+      const state = useScoreboardStore.getState();
+      const mainScene = state.scenes.find((s) => s.id === "main");
+      handle.send("visibility", { isVisible: mainScene ? mainScene.isVisible : state.isElementsVisible });
+      handle.send("scene-state", state.scenes);
     });
 
     channelRef.current = handle;
@@ -48,14 +52,20 @@ export default function LiveMatchControl() {
   }, [obsToken]);
 
   const handleToggleVisibility = () => {
-    const nextState = !isElementsVisible;
-    toggleElementsVisible();
-    channelRef.current?.send("visibility", { isVisible: nextState });
+    const nextVisible = toggleSceneVisibility(activeScene.id);
+    channelRef.current?.send("scene-visibility", {
+      sceneId: activeScene.id,
+      isVisible: nextVisible,
+    });
+    if (activeScene.id === "main") {
+      channelRef.current?.send("visibility", { isVisible: nextVisible });
+    }
   };
 
   const handleConfirmReset = () => {
     resetToDefault();
     channelRef.current?.send("visibility", { isVisible: true });
+    channelRef.current?.send("scene-visibility", { sceneId: "main", isVisible: true });
     setModalStep("success");
   };
 
@@ -141,25 +151,29 @@ export default function LiveMatchControl() {
           type="button"
           onClick={handleToggleVisibility}
           title={
-            isElementsVisible
-              ? "Sembunyikan teks skor dan tim di scoreboard"
-              : "Tampilkan teks skor dan tim di scoreboard"
+            isActiveSceneVisible
+              ? `Sembunyikan ${activeShort} (${activeScene.name}) di OBS`
+              : `Tampilkan ${activeShort} (${activeScene.name}) di OBS`
           }
-          className={`w-full min-h-[48px] py-3.5 rounded-[10px] font-poppins font-medium text-sm sm:text-base tracking-wide transition-[transform,background-color,border-color,color] duration-[140ms] cursor-pointer flex items-center justify-center gap-2.5 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 ${
-            isElementsVisible
+          className={`w-full min-h-[48px] py-3.5 px-4 rounded-[10px] font-poppins font-medium text-sm sm:text-base tracking-wide transition-[transform,background-color,border-color,color] duration-[140ms] cursor-pointer flex items-center justify-center gap-2.5 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 ${
+            isActiveSceneVisible
               ? "bg-[#1E1E22] hover:bg-[#26262b] border border-white/10 hover:border-white/25 text-zinc-200 hover:text-white"
               : "bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/70 text-amber-300"
           }`}
         >
-          {isElementsVisible ? (
+          {isActiveSceneVisible ? (
             <>
-              <Eye className="w-5 h-5 text-zinc-300" aria-hidden="true" />
-              <span>Invisible</span>
+              <Eye className="w-5 h-5 text-zinc-300 shrink-0" aria-hidden="true" />
+              <span className="truncate">
+                {scenes.length > 1 ? `Hide ${activeShort} (${activeScene.name})` : "Invisible"}
+              </span>
             </>
           ) : (
             <>
-              <EyeOff className="w-5 h-5 text-amber-300" aria-hidden="true" />
-              <span>Visible</span>
+              <EyeOff className="w-5 h-5 text-amber-300 shrink-0" aria-hidden="true" />
+              <span className="truncate">
+                {scenes.length > 1 ? `Show ${activeShort} (${activeScene.name})` : "Visible"}
+              </span>
             </>
           )}
         </button>

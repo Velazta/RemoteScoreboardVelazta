@@ -119,3 +119,100 @@ describe("useScoreboardStore dynamic scoring actions", () => {
     expect(el3.fontSize).toBe(40);
   });
 });
+
+describe("useScoreboardStore multi-scene actions", () => {
+  beforeEach(() => {
+    useScoreboardStore.setState({
+      matchId: null,
+      activeSceneId: "main",
+      scenes: [
+        {
+          id: "main",
+          slotIndex: 1,
+          name: "Main Scoreboard",
+          accentColor: "#a855f7",
+          backgroundImageUrl: null,
+          isVisible: true,
+          isLockedMain: true,
+        },
+      ],
+      isElementsVisible: true,
+      customElements: [],
+    });
+  });
+
+  test("addPreviewScene caps at 3 total scenes and switches activeSceneId", () => {
+    const s2 = useScoreboardStore.getState().addPreviewScene();
+    expect(s2?.id).toBe("scene-2");
+    expect(useScoreboardStore.getState().activeSceneId).toBe("scene-2");
+
+    const s3 = useScoreboardStore.getState().addPreviewScene();
+    expect(s3?.id).toBe("scene-3");
+    expect(useScoreboardStore.getState().scenes).toHaveLength(3);
+
+    const s4 = useScoreboardStore.getState().addPreviewScene();
+    expect(s4).toBeNull();
+    expect(useScoreboardStore.getState().scenes).toHaveLength(3);
+  });
+
+  test("toggleSceneVisibility toggles ONLY the targeted scene independently", () => {
+    const store = useScoreboardStore.getState();
+    store.addPreviewScene();
+    store.addPreviewScene();
+
+    store.toggleSceneVisibility("scene-2");
+    const scenes = useScoreboardStore.getState().scenes;
+    expect(scenes.find((s) => s.id === "main")?.isVisible).toBe(true);
+    expect(scenes.find((s) => s.id === "scene-2")?.isVisible).toBe(false);
+    expect(scenes.find((s) => s.id === "scene-3")?.isVisible).toBe(true);
+    expect(useScoreboardStore.getState().isElementsVisible).toBe(true);
+
+    store.toggleSceneVisibility("main");
+    expect(useScoreboardStore.getState().isElementsVisible).toBe(false);
+    expect(
+      useScoreboardStore.getState().scenes.find((s) => s.id === "scene-3")?.isVisible
+    ).toBe(true);
+  });
+
+  test("setElementSceneId moves Extra Team name + score pair atomically", () => {
+    const store = useScoreboardStore.getState();
+    store.addPreviewScene();
+    store.setActiveSceneId("main");
+    const groupId = store.addExtraTeam({ name: "TEAM 3" });
+    const nameEl = useScoreboardStore
+      .getState()
+      .customElements.find((e) => e.type === "extra_team_name")!;
+
+    useScoreboardStore.getState().setElementSceneId(nameEl.id, "scene-2");
+
+    const pair = useScoreboardStore
+      .getState()
+      .customElements.filter((e) => e.metadata?.groupId === groupId);
+    expect(pair).toHaveLength(2);
+    expect(pair.every((e) => e.metadata?.sceneId === "scene-2")).toBe(true);
+  });
+
+  test("deletePreviewScene supports move-to-main and delete-elements while protecting main", () => {
+    const store = useScoreboardStore.getState();
+    store.addPreviewScene();
+    const idOnS2 = store.addCounterElement({ label: "Hook Count" });
+    expect(
+      useScoreboardStore.getState().customElements.find((e) => e.id === idOnS2)?.metadata?.sceneId
+    ).toBe("scene-2");
+
+    useScoreboardStore.getState().deletePreviewScene("main", "delete-elements");
+    expect(useScoreboardStore.getState().scenes.some((s) => s.id === "main")).toBe(true);
+
+    useScoreboardStore.getState().deletePreviewScene("scene-2", "move-to-main");
+    expect(useScoreboardStore.getState().activeSceneId).toBe("main");
+    expect(useScoreboardStore.getState().scenes).toHaveLength(1);
+    expect(
+      useScoreboardStore.getState().customElements.find((e) => e.id === idOnS2)?.metadata?.sceneId
+    ).toBe("main");
+
+    useScoreboardStore.getState().addPreviewScene();
+    const idToWipe = useScoreboardStore.getState().addCounterElement({ label: "Temp" });
+    useScoreboardStore.getState().deletePreviewScene("scene-2", "delete-elements");
+    expect(useScoreboardStore.getState().customElements.some((e) => e.id === idToWipe)).toBe(false);
+  });
+});

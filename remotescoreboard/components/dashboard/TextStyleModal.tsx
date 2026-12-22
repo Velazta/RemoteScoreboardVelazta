@@ -26,6 +26,7 @@ import {
   serializeTextStyle,
   buildLinearGradientCss,
   getTextStyleCSS,
+  getPreviewBackground,
 } from "@/lib/textStyleHelper";
 
 interface TextStyleModalProps {
@@ -35,6 +36,7 @@ interface TextStyleModalProps {
   initialValue: string | TextStyleConfig | null | undefined;
   onSave: (serializedStyle: string) => void;
   previewFontFamily?: string;
+  mode?: "text" | "fill";
 }
 
 const EMPTY_SUBSCRIBE = () => () => {};
@@ -46,6 +48,7 @@ export function TextStyleModal({
   initialValue,
   onSave,
   previewFontFamily = "Montserrat",
+  mode = "text",
 }: TextStyleModalProps) {
   const mounted = useSyncExternalStore(
     EMPTY_SUBSCRIBE,
@@ -211,7 +214,7 @@ export function TextStyleModal({
   };
 
   const handleResetToDefault = () => {
-    updateConfigAndNotify(parseTextStyle("#FFFFFF"));
+    updateConfigAndNotify(parseTextStyle(mode === "fill" ? "#141418" : "#FFFFFF"));
   };
 
   const handleCancel = () => {
@@ -229,6 +232,8 @@ export function TextStyleModal({
   };
 
   const livePreviewStyle = getTextStyleCSS(config);
+  const liveFillPreviewBg = getPreviewBackground(config);
+  const isFillMode = mode === "fill";
 
   return createPortal(
     <div
@@ -249,7 +254,11 @@ export function TextStyleModal({
               <h3 className="font-montserrat font-bold text-sm tracking-wide text-white uppercase">
                 {title}
               </h3>
-              <p className="text-[11px] text-zinc-400">Figma-style Gradient Fill &amp; Glow Effects</p>
+              <p className="text-[11px] text-zinc-400">
+                {isFillMode
+                  ? "Solid & Linear Gradient Background Fill"
+                  : "Figma-style Gradient Fill & Glow Effects"}
+              </p>
             </div>
           </div>
           <button
@@ -275,15 +284,26 @@ export function TextStyleModal({
                 backgroundPosition: "0 0, 10px 10px",
               }}
             />
-            <div
-              className="relative text-3xl sm:text-4xl font-bold tracking-widest text-center select-none"
-              style={{
-                fontFamily: previewFontFamily,
-                ...livePreviewStyle,
-              }}
-            >
-              20 VELLORA
-            </div>
+            {isFillMode ? (
+              <div
+                className="relative w-full max-w-md h-12 rounded-[10px] border border-white/15 shadow-inner overflow-hidden ticker-checkerboard"
+              >
+                <div
+                  className="w-full h-full"
+                  style={{ background: liveFillPreviewBg }}
+                />
+              </div>
+            ) : (
+              <div
+                className="relative text-3xl sm:text-4xl font-bold tracking-widest text-center select-none"
+                style={{
+                  fontFamily: previewFontFamily,
+                  ...livePreviewStyle,
+                }}
+              >
+                20 VELLORA
+              </div>
+            )}
             <span className="text-[10px] text-zinc-500 mt-2 uppercase tracking-wider font-mono">
               Live Preview
             </span>
@@ -604,7 +624,8 @@ export function TextStyleModal({
             )}
           </div>
 
-          {/* EFFECTS SECTION (MULTI-LAYER DROP SHADOW / GLOW) */}
+          {/* EFFECTS SECTION (MULTI-LAYER DROP SHADOW / GLOW — Text Mode Only) */}
+          {!isFillMode ? (
           <div className="space-y-4">
             <div className="flex items-center justify-between border-b border-white/10 pb-2">
               <span className="text-xs font-bold text-zinc-300 uppercase tracking-wider flex items-center gap-2">
@@ -765,6 +786,7 @@ export function TextStyleModal({
               </div>
             )}
           </div>
+          ) : null}
         </div>
 
         {/* Sticky Footer - Always Visible & Never Cut Off */}
@@ -774,7 +796,7 @@ export function TextStyleModal({
             onClick={handleResetToDefault}
             className="text-xs text-zinc-400 hover:text-white transition-colors cursor-pointer"
           >
-            Reset ke Solid White
+            {isFillMode ? "Reset ke Dark Default" : "Reset ke Solid White"}
           </button>
 
           <div className="flex items-center gap-3">

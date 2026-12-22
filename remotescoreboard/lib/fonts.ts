@@ -30,3 +30,16 @@ export const GOOGLE_FONTS = [
   { name: "Allerta Stencil", category: "sans-serif" },
   { name: "Graduate", category: "display" }
 ];
+
+export function ensureGoogleFontLink(fontFamily: string): void {
+  if (typeof document === "undefined" || !fontFamily) return;
+  const isGoogle = GOOGLE_FONTS.some((f) => f.name.toLowerCase() === fontFamily.toLowerCase());
+  if (!isGoogle) return;
+  const id = `velazta-gfont-${fontFamily.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+  if (document.getElementById(id)) return;
+  const link = document.createElement("link");
+  link.id = id;
+  link.rel = "stylesheet";
+  link.href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(fontFamily)}:wght@400;600;700;800&display=swap`;
+  document.head.appendChild(link);
+}

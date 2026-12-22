@@ -16,6 +16,7 @@ import { TextStyleButton } from "./TextStyleButton";
 import StyleGroupBoard from "./StyleGroupBoard";
 import CustomImageSettingCard from "./CustomImageSettingCard";
 import { useScoreboardStore } from "@/store/useScoreboardStore";
+import { DEFAULT_MAIN_SCENE, getElementSceneId, getSceneShortCode } from "@/lib/sceneHelpers";
 import type { ElementKey, TextAlignment } from "@/types/database";
 
 const FOCUS_RING =
@@ -27,6 +28,9 @@ export default function LayoutCustomization() {
   const team1ScoreColor = useScoreboardStore((s) => s.team1.scoreColor);
   const elements = useScoreboardStore((s) => s.elements);
   const customElements = useScoreboardStore((s) => s.customElements);
+  const scenes = useScoreboardStore((s) => s.scenes);
+  const activeSceneId = useScoreboardStore((s) => s.activeSceneId);
+  const setActiveSceneId = useScoreboardStore((s) => s.setActiveSceneId);
   const setTeamNameSize = useScoreboardStore((s) => s.setTeamNameSize);
   const setScoreSize = useScoreboardStore((s) => s.setScoreSize);
   const setTeamColor = useScoreboardStore((s) => s.setTeamColor);
@@ -34,9 +38,17 @@ export default function LayoutCustomization() {
   const setScoreFont = useScoreboardStore((s) => s.setScoreFont);
   const setElementPosition = useScoreboardStore((s) => s.setElementPosition);
 
+  const activeScene = scenes.find((s) => s.id === activeSceneId) ?? scenes[0] ?? DEFAULT_MAIN_SCENE;
+  const isMainScene = activeScene.id === "main";
+
+  const sceneCustomElements = useMemo(
+    () => customElements.filter((el) => getElementSceneId(el.metadata) === activeScene.id),
+    [customElements, activeScene.id]
+  );
+
   const imageOverlays = useMemo(
-    () => customElements.filter((el) => el.type === "image"),
-    [customElements]
+    () => sceneCustomElements.filter((el) => el.type === "image"),
+    [sceneCustomElements]
   );
 
   const handleAlignChange = (key: ElementKey, align: TextAlignment) => {
@@ -54,11 +66,48 @@ export default function LayoutCustomization() {
 
   return (
     <div className="flex flex-col w-full gap-6">
-      {/* Default Team 1 & Team 2 Shared Styling + Positioning */}
-      <section
-        aria-label="Team 1 and Team 2 Font Settings"
-        className="flex flex-col w-full bg-[#161618] border border-white/10 rounded-[12px] overflow-hidden"
-      >
+      {/* Multi-Scene Layout Context Header */}
+      {scenes.length > 1 ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-[12px] bg-[#161618] border border-white/10">
+          <div className="flex items-center gap-2.5">
+            <span
+              className="w-2.5 h-2.5 rounded-full shrink-0"
+              style={{ backgroundColor: activeScene.accentColor }}
+              aria-hidden="true"
+            />
+            <span className="font-montserrat text-xs font-semibold uppercase tracking-wider text-white">
+              Customizing {getSceneShortCode(activeScene.id)} · {activeScene.name}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {scenes.map((scene) => {
+              const isSel = scene.id === activeScene.id;
+              return (
+                <button
+                  key={scene.id}
+                  type="button"
+                  aria-pressed={isSel}
+                  onClick={() => setActiveSceneId(scene.id)}
+                  className={`px-2.5 py-1 rounded-[7px] font-mono text-xs cursor-pointer transition-colors border ${
+                    isSel
+                      ? "bg-white/12 text-white border-white/25"
+                      : "bg-transparent text-zinc-400 hover:text-white border-white/10"
+                  } ${FOCUS_RING}`}
+                >
+                  {getSceneShortCode(scene.id)}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+
+      {/* Default Team 1 & Team 2 Shared Styling + Positioning (S1 Main only) */}
+      {isMainScene ? (
+        <section
+          aria-label="Team 1 and Team 2 Font Settings"
+          className="flex flex-col w-full bg-[#161618] border border-white/10 rounded-[12px] overflow-hidden"
+        >
         <div className="flex items-center gap-3 px-5 py-4 bg-[#1C1C20] border-b border-white/10">
           <Type className="w-5 h-5 text-purple-400 shrink-0" aria-hidden="true" />
           <h3 className="font-montserrat font-semibold text-base text-white tracking-wide uppercase">
@@ -307,11 +356,19 @@ export default function LayoutCustomization() {
           </div>
         </div>
       </section>
+      ) : null}
 
       {/* Drag-to-Group Unified Style Board for Dynamic Counters, Custom Texts & Extra Teams */}
-      <StyleGroupBoard />
+      <StyleGroupBoard key={activeScene.id} sceneId={activeScene.id} />
 
-      {/* Custom Image Overlays (created from Live Match Control; styled & positioned here) */}
+      {/* Empty state for extra scenes when no elements are assigned */}
+      {!isMainScene && sceneCustomElements.length === 0 ? (
+        <div className="p-8 rounded-[12px] border border-dashed border-white/10 bg-[#161618]/70 text-center font-poppins text-xs text-zinc-400">
+          No elements assigned to {getSceneShortCode(activeScene.id)} ({activeScene.name}) yet. Switch to Live Match Control to add elements or move a card&apos;s badge to {getSceneShortCode(activeScene.id)}.
+        </div>
+      ) : null}
+
+      {/* Custom Image Overlays (scoped to active scene) */}
       {imageOverlays.length > 0 ? (
         <div className="flex flex-col w-full space-y-4 pt-2">
           <div className="flex items-center gap-2">

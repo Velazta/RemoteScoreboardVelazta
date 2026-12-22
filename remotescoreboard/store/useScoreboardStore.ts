@@ -1,7 +1,14 @@
 import { create } from "zustand";
 import type { CustomElementMetadata, CustomElementType } from "@/types/database";
 import type { AnimationConfig } from "@/types/animation";
+import type { DeleteSceneStrategy, PreviewScene, PreviewSceneId } from "@/types/scene";
 import { DEFAULT_ANIMATION_CONFIG, normalizeAnimationConfig } from "@/lib/animationHelpers";
+import {
+  DEFAULT_MAIN_SCENE,
+  createNextPreviewScene,
+  getElementSceneId,
+  normalizePreviewScenes,
+} from "@/lib/sceneHelpers";
 import {
   clampCounterValue,
   generateUUID,
@@ -72,12 +79,23 @@ export interface ScoreboardStore {
   };
   customElements: CustomElementState[];
   animationConfig: AnimationConfig;
+  scenes: PreviewScene[];
+  activeSceneId: PreviewSceneId;
   isLoading: boolean;
   isSaving: boolean;
   lastSavedAt: Date | null;
 
   setMatchId: (id: string, obsToken: string) => void;
   setMatchStatus: (status: "live" | "finished" | "paused") => void;
+  setActiveSceneId: (sceneId: PreviewSceneId) => void;
+  setScenes: (scenes: PreviewScene[]) => void;
+  addPreviewScene: () => PreviewScene | null;
+  renamePreviewScene: (sceneId: PreviewSceneId, name: string) => void;
+  deletePreviewScene: (sceneId: PreviewSceneId, strategy: DeleteSceneStrategy) => void;
+  setSceneBackgroundImageUrl: (sceneId: PreviewSceneId, url: string | null) => void;
+  setSceneVisibility: (sceneId: PreviewSceneId, visible: boolean) => void;
+  toggleSceneVisibility: (sceneId: PreviewSceneId) => boolean;
+  setElementSceneId: (elementId: string, sceneId: PreviewSceneId) => void;
   setTeam1Name: (name: string) => void;
   setTeam1Score: (score: number) => void;
   setTeam2Name: (name: string) => void;
@@ -100,15 +118,23 @@ export interface ScoreboardStore {
   ) => void;
   
   // Custom Elements & Dynamic Scoring actions
-  addCustomElement: (type: "text" | "image", options?: { label?: string; content?: string }) => string;
+  addCustomElement: (
+    type: "text" | "image",
+    options?: { label?: string; content?: string; sceneId?: PreviewSceneId }
+  ) => string;
   addCounterElement: (options?: {
     label?: string;
     min?: number;
     max?: number | null;
     showLabel?: boolean;
     accentColor?: string;
+    sceneId?: PreviewSceneId;
   }) => string;
-  addExtraTeam: (options?: { name?: string; accentColor?: string }) => string;
+  addExtraTeam: (options?: {
+    name?: string;
+    accentColor?: string;
+    sceneId?: PreviewSceneId;
+  }) => string;
   stepCounterElement: (id: string, delta: number) => void;
   setCounterElementValue: (id: string, value: number) => void;
   updateCustomElement: (id: string, pos: Partial<CustomElementState>) => void;
@@ -163,14 +189,154 @@ export const useScoreboardStore = create<ScoreboardStore>((set) => ({
   elements: initialElements,
   customElements: [],
   animationConfig: { ...DEFAULT_ANIMATION_CONFIG },
+  scenes: [{ ...DEFAULT_MAIN_SCENE }],
+  activeSceneId: "main",
   isLoading: false,
   isSaving: false,
   lastSavedAt: null,
 
   setMatchId: (id, obsToken) => set({ matchId: id, obsToken }),
   setMatchStatus: (status) => set({ status }),
-  setIsElementsVisible: (isElementsVisible) => set({ isElementsVisible }),
-  toggleElementsVisible: () => set((state) => ({ isElementsVisible: !state.isElementsVisible })),
+  setActiveSceneId: (sceneId) =>
+    set((state) => ({
+      activeSceneId: state.scenes.some((s) => s.id === sceneId) ? sceneId : "main",
+    })),
+  setScenes: (rawScenes) =>
+    set((state) => {
+      const normalized = normalizePreviewScenes(rawScenes);
+      const mainScene = normalized.find((s) => s.id === "main") ?? DEFAULT_MAIN_SCENE;
+      const activeStillExists = normalized.some((s) => s.id === state.activeSceneId);
+      return {
+        scenes: normalized,
+        activeSceneId: activeStillExists ? state.activeSceneId : "main",
+        isElementsVisible: mainScene.isVisible,
+      };
+    }),
+  addPreviewScene: () => {
+    let created: PreviewScene | null = null;
+    set((state) => {
+      const next = createNextPreviewScene(state.scenes);
+      if (!next) return state;
+      created = next;
+      return {
+        scenes: normalizePreviewScenes([...state.scenes, next]),
+        activeSceneId: next.id,
+      };
+    });
+    return created;
+  },
+  renamePreviewScene: (sceneId, name) =>
+    set((state) => {
+      if (sceneId === "main") return state;
+      const trimmed = name.trim();
+      if (!trimmed) return state;
+      return {
+        scenes: state.scenes.map((s) => (s.id === sceneId ? { ...s, name: trimmed } : s)),
+      };
+    }),
+  deletePreviewScene: (sceneId, strategy) =>
+    set((state) => {
+      if (sceneId === "main") return state;
+      const remainingScenes = state.scenes.filter((s) => s.id !== sceneId);
+      let nextCustom = state.customElements;
+
+      if (strategy === "delete-elements") {
+        const toDelete = state.customElements.filter(
+          (el) => getElementSceneId(el.metadata) === sceneId
+        );
+        if (state.matchId && toDelete.length > 0) {
+          import("@/lib/supabase/dbUpdates")
+            .then((m) =>
+              Promise.all(toDelete.map((el) => m.deleteCustomElementDb(el.id)))
+            )
+            .catch((err) => console.error("[ScoreboardStore] deletePreviewScene DB cleanup error:", err));
+        }
+        nextCustom = state.customElements.filter(
+          (el) => getElementSceneId(el.metadata) !== sceneId
+        );
+      } else {
+        nextCustom = state.customElements.map((el) =>
+          getElementSceneId(el.metadata) === sceneId
+            ? { ...el, metadata: { ...el.metadata, sceneId: "main" } }
+            : el
+        );
+      }
+
+      return {
+        scenes: remainingScenes,
+        activeSceneId: state.activeSceneId === sceneId ? "main" : state.activeSceneId,
+        customElements: nextCustom,
+      };
+    }),
+  setSceneBackgroundImageUrl: (sceneId, url) =>
+    set((state) => ({
+      scenes: state.scenes.map((s) =>
+        s.id === sceneId ? { ...s, backgroundImageUrl: url } : s
+      ),
+      layout: sceneId === "main" ? { ...state.layout, backgroundImageUrl: url } : state.layout,
+    })),
+  setSceneVisibility: (sceneId, visible) =>
+    set((state) => ({
+      scenes: state.scenes.map((s) => (s.id === sceneId ? { ...s, isVisible: visible } : s)),
+      isElementsVisible: sceneId === "main" ? visible : state.isElementsVisible,
+    })),
+  toggleSceneVisibility: (sceneId) => {
+    let nextVisible = true;
+    set((state) => {
+      const target = state.scenes.find((s) => s.id === sceneId);
+      nextVisible = target ? !target.isVisible : true;
+      return {
+        scenes: state.scenes.map((s) =>
+          s.id === sceneId ? { ...s, isVisible: nextVisible } : s
+        ),
+        isElementsVisible: sceneId === "main" ? nextVisible : state.isElementsVisible,
+      };
+    });
+    return nextVisible;
+  },
+  setElementSceneId: (elementId, sceneId) =>
+    set((state) => {
+      if (!state.scenes.some((s) => s.id === sceneId)) return state;
+      const target = state.customElements.find((el) => el.id === elementId);
+      if (!target) return state;
+
+      const pairedGroupId =
+        (target.type === "extra_team_name" || target.type === "extra_team_score") &&
+        target.metadata?.groupId
+          ? target.metadata.groupId
+          : null;
+
+      return {
+        customElements: state.customElements.map((el) => {
+          const shouldMove = pairedGroupId
+            ? el.metadata?.groupId === pairedGroupId
+            : el.id === elementId;
+          if (!shouldMove) return el;
+          return {
+            ...el,
+            metadata: {
+              ...el.metadata,
+              sceneId,
+            },
+          };
+        }),
+      };
+    }),
+  setIsElementsVisible: (isElementsVisible) =>
+    set((state) => ({
+      isElementsVisible,
+      scenes: state.scenes.map((s) =>
+        s.id === "main" ? { ...s, isVisible: isElementsVisible } : s
+      ),
+    })),
+  toggleElementsVisible: () =>
+    set((state) => {
+      const next = !state.isElementsVisible;
+      return {
+        isElementsVisible: next,
+        scenes: state.scenes.map((s) => (s.id === "main" ? { ...s, isVisible: next } : s)),
+      };
+    }),
   setTeam1Name: (name) => set((state) => ({ team1: { ...state.team1, name } })),
   setTeam1Score: (score) => set((state) => ({ team1: { ...state.team1, score: Math.max(0, score) } })),
   setTeam2Name: (name) => set((state) => ({ team2: { ...state.team2, name } })),
@@ -229,9 +395,18 @@ export const useScoreboardStore = create<ScoreboardStore>((set) => ({
         team2_name: { ...initialElements.team2_name, id: state.elements.team2_name.id },
         team2_score: { ...initialElements.team2_score, id: state.elements.team2_score.id },
       },
-      // Note: customElements & timer remain untouched by resetToDefault as per user requirements
+      scenes: state.scenes.map((s) =>
+        s.id === "main" ? { ...s, backgroundImageUrl: null, isVisible: true } : s
+      ),
+      // Note: customElements, extra scenes (S2/S3), timer & running text remain untouched by resetToDefault
     })),
-  setBackgroundImageUrl: (backgroundImageUrl) => set((state) => ({ layout: { ...state.layout, backgroundImageUrl } })),
+  setBackgroundImageUrl: (backgroundImageUrl) =>
+    set((state) => ({
+      layout: { ...state.layout, backgroundImageUrl },
+      scenes: state.scenes.map((s) =>
+        s.id === "main" ? { ...s, backgroundImageUrl } : s
+      ),
+    })),
   setNameFont: (fontFamily, customFontUrl) => set((state) => ({ layout: { ...state.layout, nameFontFamily: fontFamily, nameCustomFontUrl: customFontUrl } })),
   setScoreFont: (fontFamily, customFontUrl) => set((state) => ({ layout: { ...state.layout, scoreFontFamily: fontFamily, scoreCustomFontUrl: customFontUrl } })),
   setTeamNameSize: (teamNameSize) => set((state) => ({ layout: { ...state.layout, teamNameSize } })),
@@ -253,6 +428,7 @@ export const useScoreboardStore = create<ScoreboardStore>((set) => ({
   addCustomElement: (type, options) => {
     const id = generateUUID();
     set((state) => {
+      const targetSceneId = options?.sceneId ?? state.activeSceneId ?? "main";
       const sameTypeCount = state.customElements.filter((el) => el.type === type).length;
       const newEl: CustomElementState = {
         id,
@@ -272,10 +448,12 @@ export const useScoreboardStore = create<ScoreboardStore>((set) => ({
             ? {
                 label: options?.label || `Custom Text ${sameTypeCount + 1}`,
                 accentColor: "#38bdf8",
+                sceneId: targetSceneId,
               }
             : {
                 label: options?.label || `Image ${sameTypeCount + 1}`,
                 accentColor: "#eab308",
+                sceneId: targetSceneId,
               },
       };
       return { customElements: [...state.customElements, newEl] };
@@ -289,6 +467,7 @@ export const useScoreboardStore = create<ScoreboardStore>((set) => ({
     const max = options?.max ?? null;
     const initialVal = clampCounterValue(min, min, max);
     set((state) => {
+      const targetSceneId = options?.sceneId ?? state.activeSceneId ?? "main";
       const existingCounters = state.customElements.filter((el) => el.type === "counter").length;
       const newEl: CustomElementState = {
         id,
@@ -311,6 +490,7 @@ export const useScoreboardStore = create<ScoreboardStore>((set) => ({
           max,
           showLabel: options?.showLabel ?? false,
           accentColor: options?.accentColor || "#06b6d4",
+          sceneId: targetSceneId,
         },
       };
       return { customElements: [...state.customElements, newEl] };
@@ -323,6 +503,7 @@ export const useScoreboardStore = create<ScoreboardStore>((set) => ({
     const nameId = generateUUID();
     const scoreId = generateUUID();
     set((state) => {
+      const targetSceneId = options?.sceneId ?? state.activeSceneId ?? "main";
       const existingGroups = new Set(
         state.customElements
           .filter((el) => el.type === "extra_team_name" && el.metadata?.groupId)
@@ -353,6 +534,7 @@ export const useScoreboardStore = create<ScoreboardStore>((set) => ({
           label: teamLabel,
           groupId,
           accentColor,
+          sceneId: targetSceneId,
         },
       };
 
@@ -375,6 +557,7 @@ export const useScoreboardStore = create<ScoreboardStore>((set) => ({
           label: teamLabel,
           groupId,
           accentColor,
+          sceneId: targetSceneId,
           min: 0,
           max: null,
         },
@@ -460,7 +643,7 @@ export const useScoreboardStore = create<ScoreboardStore>((set) => ({
     })),
 
   hydrateFromDatabase: (data) =>
-    set({
+    set((state) => ({
       matchId: data.matchId,
       obsToken: data.obsToken,
       status: (data.status as ScoreboardStore["status"]) ?? "live",
@@ -469,7 +652,12 @@ export const useScoreboardStore = create<ScoreboardStore>((set) => ({
       layout: data.layout,
       elements: data.elements,
       customElements: data.customElements ?? [],
+      scenes: state.scenes.map((s) =>
+        s.id === "main"
+          ? { ...s, backgroundImageUrl: data.layout.backgroundImageUrl }
+          : s
+      ),
       isLoading: false,
-    }),
+    })),
   setSavingStatus: (isSaving) => set({ isSaving, lastSavedAt: isSaving ? null : new Date() }),
 }));

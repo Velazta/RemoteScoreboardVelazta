@@ -7,6 +7,7 @@ import { acquireObsChannel, type SharedObsChannelHandle } from "@/lib/supabase/r
 import { computeDirtyElements } from "@/lib/supabase/upsertHelpers";
 import { generateUUID, UUID_V4_REGEX } from "@/lib/scoreboardHelpers";
 import { loadAnimationConfig, saveAnimationConfig } from "@/lib/animationHelpers";
+import { loadPreviewScenes, savePreviewScenes } from "@/lib/sceneHelpers";
 import type { ElementKey } from "@/types/database";
 
 export function useAutoSave() {
@@ -17,6 +18,8 @@ export function useAutoSave() {
   const customElements = useScoreboardStore((s) => s.customElements);
   const animationConfig = useScoreboardStore((s) => s.animationConfig);
   const setAnimationConfig = useScoreboardStore((s) => s.setAnimationConfig);
+  const scenes = useScoreboardStore((s) => s.scenes);
+  const setScenes = useScoreboardStore((s) => s.setScenes);
   const setSavingStatus = useScoreboardStore((s) => s.setSavingStatus);
   const setCustomElements = useScoreboardStore((s) => s.setCustomElements);
   const matchId = useScoreboardStore((s) => s.matchId);
@@ -26,7 +29,9 @@ export function useAutoSave() {
   const prevCustomSnapshotsRef = useRef<Map<string, string>>(new Map());
   const hydratedMatchIdRef = useRef<string | null>(null);
   const hydratedAnimMatchRef = useRef<string | null>(null);
-  const pendingAnimSnapshotRef = useRef<string | null>(null);
+  const lastAnimJsonRef = useRef<string | null>(null);
+  const hydratedScenesMatchRef = useRef<string | null>(null);
+  const lastScenesJsonRef = useRef<string | null>(null);
 
   // Shared broadcast channel for instant zero-latency sync with OBS
   useEffect(() => {
@@ -48,11 +53,49 @@ export function useAutoSave() {
       handle.send("animation-config", useScoreboardStore.getState().animationConfig);
     });
 
+    handle.on("request-scene-state", () => {
+      handle.send("scene-state", useScoreboardStore.getState().scenes);
+    });
+
+    handle.onReady(() => {
+      const state = useScoreboardStore.getState();
+      handle.send("scene-state", state.scenes);
+      handle.send("animation-config", state.animationConfig);
+    });
+
     return () => {
       channelRef.current = null;
       handle.release();
     };
   }, [obsToken]);
+
+  // Hydrate multi-preview scenes from localStorage once matchId is ready
+  useEffect(() => {
+    if (!matchId || hydratedScenesMatchRef.current === matchId) return;
+    hydratedScenesMatchRef.current = matchId;
+    const saved = loadPreviewScenes(matchId);
+    const currentLayoutBg = useScoreboardStore.getState().layout.backgroundImageUrl;
+    const merged = saved.map((s) =>
+      s.id === "main" ? { ...s, backgroundImageUrl: currentLayoutBg ?? s.backgroundImageUrl } : s
+    );
+    const mergedJson = JSON.stringify(merged);
+    lastScenesJsonRef.current = mergedJson;
+    const currentJson = JSON.stringify(useScoreboardStore.getState().scenes);
+    if (mergedJson !== currentJson) {
+      setScenes(merged);
+    }
+    channelRef.current?.send("scene-state", merged);
+  }, [matchId, setScenes]);
+
+  // Persist & broadcast scene state on change (deadlock-free)
+  useEffect(() => {
+    if (!matchId || hydratedScenesMatchRef.current !== matchId) return;
+    const currentJson = JSON.stringify(scenes);
+    if (currentJson === lastScenesJsonRef.current) return;
+    lastScenesJsonRef.current = currentJson;
+    savePreviewScenes(matchId, scenes);
+    channelRef.current?.send("scene-state", scenes);
+  }, [scenes, matchId]);
 
   // Hydrate animation presets from localStorage once matchId is ready
   useEffect(() => {
@@ -60,25 +103,20 @@ export function useAutoSave() {
     hydratedAnimMatchRef.current = matchId;
     const saved = loadAnimationConfig(matchId);
     const savedJson = JSON.stringify(saved);
+    lastAnimJsonRef.current = savedJson;
     const currentJson = JSON.stringify(useScoreboardStore.getState().animationConfig);
     if (savedJson !== currentJson) {
-      pendingAnimSnapshotRef.current = savedJson;
       setAnimationConfig(saved);
     }
     channelRef.current?.send("animation-config", saved);
   }, [matchId, setAnimationConfig]);
 
-  // Persist & broadcast animation config immediately on user change (never clobber during hydration)
+  // Persist & broadcast animation config immediately on user change (deadlock-free)
   useEffect(() => {
     if (!matchId || hydratedAnimMatchRef.current !== matchId) return;
     const currentJson = JSON.stringify(animationConfig);
-    if (pendingAnimSnapshotRef.current !== null) {
-      if (currentJson !== pendingAnimSnapshotRef.current) {
-        return;
-      }
-      pendingAnimSnapshotRef.current = null;
-      return;
-    }
+    if (currentJson === lastAnimJsonRef.current) return;
+    lastAnimJsonRef.current = currentJson;
     saveAnimationConfig(matchId, animationConfig);
     channelRef.current?.send("animation-config", animationConfig);
   }, [animationConfig, matchId]);

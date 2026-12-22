@@ -22,6 +22,8 @@ import { FontPicker } from "./FontPicker";
 import { TextStyleButton } from "./TextStyleButton";
 import { useScoreboardStore, type CustomElementState } from "@/store/useScoreboardStore";
 import type { TextAlignment } from "@/types/database";
+import type { PreviewSceneId } from "@/types/scene";
+import { getElementSceneId } from "@/lib/sceneHelpers";
 import {
   reconcileBoardRows,
   groupPanelIntoRow,
@@ -455,7 +457,7 @@ function LinkStyleMenu({
 /* -------------------------------------------------------------------------- */
 /* Main StyleGroupBoard                                                       */
 /* -------------------------------------------------------------------------- */
-export default function StyleGroupBoard() {
+export default function StyleGroupBoard({ sceneId = "main" }: { sceneId?: PreviewSceneId }) {
   const matchId = useScoreboardStore((s) => s.matchId);
   const layoutId = useScoreboardStore((s) => s.layout.id);
   const customElements = useScoreboardStore((s) => s.customElements);
@@ -464,8 +466,9 @@ export default function StyleGroupBoard() {
   const deleteCustomElement = useScoreboardStore((s) => s.deleteCustomElement);
   const deleteExtraTeam = useScoreboardStore((s) => s.deleteExtraTeam);
 
+  const storageScopeId = matchId ? (sceneId === "main" ? matchId : `${matchId}:${sceneId}`) : null;
   const [savedRows, setSavedRows] = useState<BoardRow[]>([]);
-  const loadedMatchRef = useRef<string | null>(null);
+  const loadedScopeRef = useRef<string | null>(null);
 
   const [armedElementId, setArmedElementId] = useState<string | null>(null);
   const [draggingElementId, setDraggingElementId] = useState<string | null>(null);
@@ -473,15 +476,18 @@ export default function StyleGroupBoard() {
   const [reorderHoverKey, setReorderHoverKey] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!matchId || loadedMatchRef.current === matchId) return;
-    loadedMatchRef.current = matchId;
-    const loaded = loadPersistedStyleGroups(matchId);
+    if (!storageScopeId || loadedScopeRef.current === storageScopeId) return;
+    loadedScopeRef.current = storageScopeId;
+    const loaded = loadPersistedStyleGroups(storageScopeId);
     queueMicrotask(() => setSavedRows(loaded));
-  }, [matchId]);
+  }, [storageScopeId]);
 
   const groupableElements = useMemo(
-    () => customElements.filter(isStyleGroupableElement),
-    [customElements]
+    () =>
+      customElements.filter(
+        (el) => isStyleGroupableElement(el) && getElementSceneId(el.metadata) === sceneId
+      ),
+    [customElements, sceneId]
   );
 
   const elementById = useMemo(() => {
@@ -505,9 +511,9 @@ export default function StyleGroupBoard() {
   const commitRows = useCallback(
     (nextRows: BoardRow[]) => {
       setSavedRows(nextRows);
-      savePersistedStyleGroups(matchId, nextRows);
+      savePersistedStyleGroups(storageScopeId, nextRows);
     },
-    [matchId]
+    [storageScopeId]
   );
 
   const clearDragState = useCallback(() => {

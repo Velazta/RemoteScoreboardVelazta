@@ -15,6 +15,7 @@ interface TextStyleButtonProps {
   value: string | null | undefined;
   onChange: (serializedStyle: string) => void;
   previewFontFamily?: string;
+  mode?: "text" | "fill";
 }
 
 export function TextStyleButton({
@@ -22,11 +23,12 @@ export function TextStyleButton({
   value,
   onChange,
   previewFontFamily = "Montserrat",
+  mode = "text",
 }: TextStyleButtonProps) {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const parsed = parseTextStyle(value);
   const previewBg = getPreviewBackground(parsed);
-  const hasGlow = parsed.shadows.some((s) => s.enabled);
+  const hasGlow = mode === "text" && parsed.shadows.some((s) => s.enabled);
 
   const getSubLabel = () => {
     if (parsed.type === "gradient") {
@@ -81,6 +83,7 @@ export function TextStyleButton({
           initialValue={value}
           onSave={onChange}
           previewFontFamily={previewFontFamily}
+          mode={mode}
         />
       ) : null}
     </div>

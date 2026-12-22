@@ -1,3 +1,5 @@
+import type { PreviewSceneId } from "./scene";
+
 export type ElementKey = "team1_name" | "team1_score" | "team2_name" | "team2_score";
 export type TextAlignment = "left" | "center" | "right" | "justify";
 export type CustomElementType =
@@ -14,6 +16,7 @@ export interface CustomElementMetadata {
   showLabel?: boolean;
   groupId?: string;
   accentColor?: string;
+  sceneId?: PreviewSceneId;
 }
 
 export interface DbLayoutElement {

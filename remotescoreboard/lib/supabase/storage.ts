@@ -6,7 +6,11 @@ const supabase = createClient();
  * Upload gambar background ke Supabase Storage (bucket: backgrounds)
  * dan update kolom background_image_url di tabel layouts.
  */
-export async function uploadBackgroundImage(file: File, layoutId: string): Promise<string | null> {
+export async function uploadBackgroundImage(
+  file: File,
+  layoutId: string,
+  skipLayoutUpdate = false
+): Promise<string | null> {
   try {
     const { data: authData, error: authError } = await supabase.auth.getUser();
     if (authError || !authData.user) {
@@ -14,7 +18,7 @@ export async function uploadBackgroundImage(file: File, layoutId: string): Promi
     }
 
     const fileExt = file.name.split(".").pop();
-    const filePath = `${authData.user.id}/${layoutId}_bg_${Date.now()}.${fileExt}`;
+    const filePath = `${authData.user.id}/${layoutId || "scene"}_bg_${Date.now()}.${fileExt}`;
 
     // 1. Upload ke Storage Bucket 'backgrounds'
     const { error: uploadError } = await supabase.storage
@@ -35,8 +39,8 @@ export async function uploadBackgroundImage(file: File, layoutId: string): Promi
 
     const publicUrl = publicUrlData.publicUrl;
 
-    // 3. Update database tabel layouts jika layoutId valid
-    if (layoutId) {
+    // 3. Update database tabel layouts hanya untuk Main layout (skip untuk S2/S3)
+    if (layoutId && !skipLayoutUpdate) {
       const { error: updateError } = await supabase
         .from("layouts")
         .update({ background_image_url: publicUrl })
