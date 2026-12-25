@@ -25,6 +25,7 @@ const KNOWN_DASHBOARD_EVENTS = [
   "request-animation-config",
   "request-scene-state",
   "request-ticker-state",
+  "request-moment-state",
 ] as const;
 
 const TEARDOWN_GRACE_MS = 150;

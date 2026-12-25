@@ -1,12 +1,12 @@
 "use client";
 
 import React, { useRef, useState, useEffect, useCallback, useMemo } from "react";
+import dynamic from "next/dynamic";
 import {
   Image as ImageIcon,
   UploadCloud,
   Loader2,
   Trash2,
-  GripVertical,
   Lock,
   ChevronLeft,
   ChevronRight,
@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useScoreboardStore } from "@/store/useScoreboardStore";
 import { useRunningTextStore } from "@/store/useRunningTextStore";
+import { useMomentBannerStore } from "@/store/useMomentBannerStore";
 import { uploadBackgroundImage, injectFontFace } from "@/lib/supabase/storage";
 import type { ElementKey } from "@/types/database";
 import type { DeleteSceneStrategy } from "@/types/scene";
@@ -28,6 +29,10 @@ import { parseCounterValue } from "@/lib/scoreboardHelpers";
 import AnimatedScore from "./AnimatedScore";
 import AnimatedTeamName from "./AnimatedTeamName";
 import RunningTextBar from "./RunningTextBar";
+
+const MomentPlayer = dynamic(() => import("@/components/remotion/MomentPlayer"), {
+  ssr: false,
+});
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -67,13 +72,15 @@ function CoordBadge({
   isLocked?: boolean;
   suffix?: string;
 }) {
+  const isNearTop = y < 44;
   return (
     <div
-      className="absolute pointer-events-none z-30 -translate-y-full px-1.5 py-0.5 rounded text-[10px] tabular-nums whitespace-nowrap flex items-center gap-1 transition-opacity"
+      className="absolute pointer-events-none z-30 px-1.5 py-0.5 rounded text-[10px] tabular-nums whitespace-nowrap flex items-center gap-1 transition-opacity"
       style={{
         top: `${(y / CANVAS_H) * 100}%`,
         left: `${(x / CANVAS_W) * 100}%`,
-        marginTop: "-4px",
+        transform: isNearTop ? "translateY(6px)" : "translateY(calc(-100% - 4px))",
+        marginLeft: isNearTop && x < 24 ? "6px" : undefined,
         backgroundColor: "rgba(9,9,11,0.92)",
         border: `1px solid ${isLocked ? "#f59e0b99" : `${accent}${dragging ? "" : "77"}`}`,
         color: isLocked ? "#fbbf24" : accent,
@@ -222,11 +229,19 @@ export default function ScoreboardPreview() {
     width: 1840,
     fontSize: 28,
   });
+  const momentDragStartRef = useRef({
+    clientX: 0,
+    clientY: 0,
+    x: 0,
+    y: 0,
+    width: 1920,
+  });
   const [isUploading, setIsUploading] = useState(false);
   const [scale, setScale]             = useState(1);
   const [draggingKey, setDraggingKey] = useState<ElementKey | null>(null);
   const [draggingCustomId, setDraggingCustomId] = useState<string | null>(null);
   const [tickerAction, setTickerAction] = useState<null | "move" | "resize-l" | "resize-r" | "resize-br">(null);
+  const [momentAction, setMomentAction] = useState<null | "move" | "resize-l" | "resize-r" | "resize-br">(null);
   const [snapGuides, setSnapGuides] = useState({ vertical: false, horizontal: false });
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
 
@@ -250,6 +265,9 @@ export default function ScoreboardPreview() {
   const runningTextFlash = useRunningTextStore((s) => s.flashMessage);
   const updateRunningTextConfig = useRunningTextStore((s) => s.updateConfig);
   const unpinDeletedScene = useRunningTextStore((s) => s.unpinDeletedScene);
+  const momentConfig = useMomentBannerStore((s) => s.config);
+  const updateMomentConfig = useMomentBannerStore((s) => s.updateConfig);
+  const unpinDeletedMomentScene = useMomentBannerStore((s) => s.unpinDeletedScene);
 
   const activeScene = useMemo(
     () => scenes.find((s) => s.id === activeSceneId) ?? scenes[0] ?? DEFAULT_MAIN_SCENE,
@@ -269,6 +287,8 @@ export default function ScoreboardPreview() {
     [customElements, activeScene.id]
   );
   const isTickerPinnedHere = runningTextConfig.pinnedSceneId === activeScene.id;
+  const isMomentPinnedHere = momentConfig.pinnedSceneId === activeScene.id;
+  const pinnedMomentHeight = Math.round((momentConfig.pinnedWidth * 9) / 16);
 
   // Inject font whenever it changes
   useEffect(() => {
@@ -479,6 +499,93 @@ export default function ScoreboardPreview() {
     };
   }, [tickerAction, scale, updateRunningTextConfig]);
 
+  // Drag & 16:9 aspect-locked Resize handling for Pinned Moment Banner on 1920x1080 preview canvas
+  useEffect(() => {
+    if (!momentAction) return;
+
+    const MIN_W = 480;
+    const clampRange = (v: number, min: number, max: number) =>
+      Math.min(Math.max(v, min), max);
+
+    const handleMove = (e: PointerEvent) => {
+      const start = momentDragStartRef.current;
+      const dx = (e.clientX - start.clientX) / scale;
+      const dy = (e.clientY - start.clientY) / scale;
+
+      if (momentAction === "move") {
+        const boxHeight = Math.round((start.width * 9) / 16);
+        const maxX = Math.max(0, CANVAS_W - start.width);
+        const maxY = Math.max(0, CANVAS_H - boxHeight);
+        let nextX = clampRange(Math.round(start.x + dx), 0, maxX);
+        let nextY = clampRange(Math.round(start.y + dy), 0, maxY);
+        let snappedV = false;
+        let snappedH = false;
+
+        if (!e.shiftKey) {
+          if (Math.abs(nextX + start.width / 2 - CANVAS_W / 2) <= SNAP_THRESHOLD) {
+            nextX = clampRange(Math.round(CANVAS_W / 2 - start.width / 2), 0, maxX);
+            snappedV = true;
+          }
+          if (Math.abs(nextY + boxHeight / 2 - CANVAS_H / 2) <= SNAP_THRESHOLD) {
+            nextY = clampRange(Math.round(CANVAS_H / 2 - boxHeight / 2), 0, maxY);
+            snappedH = true;
+          }
+        }
+
+        setSnapGuides((prev) =>
+          prev.vertical === snappedV && prev.horizontal === snappedH
+            ? prev
+            : { vertical: snappedV, horizontal: snappedH }
+        );
+        updateMomentConfig({ pinnedX: nextX, pinnedY: nextY });
+      } else if (momentAction === "resize-r") {
+        const maxWFromHeight = Math.floor(((CANVAS_H - start.y) * 16) / 9);
+        const maxW = Math.max(MIN_W, Math.min(CANVAS_W - start.x, maxWFromHeight));
+        const nextWidth = clampRange(Math.round(start.width + dx), MIN_W, maxW);
+        updateMomentConfig({ pinnedWidth: nextWidth });
+      } else if (momentAction === "resize-br") {
+        const deltaFromX = dx;
+        const deltaFromY = (dy * 16) / 9;
+        const deltaW =
+          Math.abs(deltaFromX) >= Math.abs(deltaFromY) ? deltaFromX : deltaFromY;
+        const maxWFromHeight = Math.floor(((CANVAS_H - start.y) * 16) / 9);
+        const maxW = Math.max(MIN_W, Math.min(CANVAS_W - start.x, maxWFromHeight));
+        const nextWidth = clampRange(Math.round(start.width + deltaW), MIN_W, maxW);
+        updateMomentConfig({ pinnedWidth: nextWidth });
+      } else if (momentAction === "resize-l") {
+        const rightEdge = start.x + start.width;
+        const maxWFromHeight = Math.floor(((CANVAS_H - start.y) * 16) / 9);
+        const maxW = Math.max(MIN_W, Math.min(rightEdge, maxWFromHeight));
+        const nextWidth = clampRange(Math.round(start.width - dx), MIN_W, maxW);
+        const nextX = clampRange(rightEdge - nextWidth, 0, Math.max(0, rightEdge - MIN_W));
+        updateMomentConfig({ pinnedX: nextX, pinnedWidth: nextWidth });
+      }
+    };
+
+    const handleUp = () => {
+      setMomentAction(null);
+      setSnapGuides({ vertical: false, horizontal: false });
+      document.body.style.userSelect = "";
+      document.body.style.cursor = "";
+    };
+
+    document.body.style.userSelect = "none";
+    document.body.style.cursor =
+      momentAction === "move"
+        ? "grabbing"
+        : momentAction === "resize-br"
+        ? "nwse-resize"
+        : "ew-resize";
+    window.addEventListener("pointermove", handleMove);
+    window.addEventListener("pointerup", handleUp);
+    return () => {
+      document.body.style.userSelect = "";
+      document.body.style.cursor = "";
+      window.removeEventListener("pointermove", handleMove);
+      window.removeEventListener("pointerup", handleUp);
+    };
+  }, [momentAction, scale, updateMomentConfig]);
+
   // Close Delete Scene dialog on Escape
   useEffect(() => {
     if (!deleteModalOpen) return;
@@ -506,6 +613,26 @@ export default function ScoreboardPreview() {
         fontSize: cfg.fontSize,
       };
       setTickerAction(action);
+    },
+    []
+  );
+
+  const startMomentInteraction = useCallback(
+    (
+      e: React.PointerEvent<HTMLElement>,
+      action: "move" | "resize-l" | "resize-r" | "resize-br"
+    ) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const cfg = useMomentBannerStore.getState().config;
+      momentDragStartRef.current = {
+        clientX: e.clientX,
+        clientY: e.clientY,
+        x: cfg.pinnedX,
+        y: cfg.pinnedY,
+        width: cfg.pinnedWidth,
+      };
+      setMomentAction(action);
     },
     []
   );
@@ -569,6 +696,7 @@ export default function ScoreboardPreview() {
     if (activeScene.isLockedMain) return;
     const targetId = activeScene.id;
     unpinDeletedScene(targetId);
+    unpinDeletedMomentScene(targetId);
     deletePreviewScene(targetId, strategy);
     setDeleteModalOpen(false);
   };
@@ -782,6 +910,11 @@ export default function ScoreboardPreview() {
             <span className="font-mono text-[11px] text-zinc-400 whitespace-nowrap">
               {isMainScene ? "(S1 Permanent Main)" : `(${activeShort} · Slot ${activeScene.slotIndex}/3)`}
             </span>
+            {isMomentPinnedHere ? (
+              <span className="px-2 py-0.5 rounded bg-rose-500/15 border border-rose-500/35 font-mono text-[10px] uppercase text-rose-300 whitespace-nowrap">
+                Moment Banner Pinned
+              </span>
+            ) : null}
           </div>
 
           <div className="flex items-center gap-2">
@@ -1082,6 +1215,67 @@ export default function ScoreboardPreview() {
               </div>
             ) : null}
 
+            {/* Interactive Draggable & 16:9 Resizable Pinned Moment Banner (1:1 synced to OBS) */}
+            {isMomentPinnedHere ? (
+              <div
+                onPointerDown={(e) => startMomentInteraction(e, "move")}
+                className="absolute select-none transition-opacity duration-200"
+                style={{
+                  left: momentConfig.pinnedX,
+                  top: momentConfig.pinnedY,
+                  width: momentConfig.pinnedWidth,
+                  height: pinnedMomentHeight,
+                  opacity: activeSceneVisible ? 1 : 0.72,
+                  cursor: momentAction === "move" ? "grabbing" : "grab",
+                  outline:
+                    momentAction !== null
+                      ? "3px dashed #f43f5e"
+                      : "2px dashed rgba(244, 63, 94, 0.7)",
+                  outlineOffset: -2,
+                  zIndex: momentAction !== null ? 29 : 24,
+                }}
+              >
+                <div className="pointer-events-none w-full h-full">
+                  <MomentPlayer
+                    key={momentConfig.activeTemplateId}
+                    templateId={momentConfig.activeTemplateId}
+                    props={momentConfig.templates[momentConfig.activeTemplateId]}
+                    mode="preview-pinned"
+                    initialFrame={240}
+                  />
+                </div>
+
+                {/* Inset Left Edge 16:9 Resize Handle (remains visible & grabbable even at 1920x1080) */}
+                <button
+                  type="button"
+                  aria-label="Resize pinned moment banner from left edge"
+                  onPointerDown={(e) => startMomentInteraction(e, "resize-l")}
+                  title="Drag left edge to resize 16:9 banner"
+                  className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-16 rounded-full bg-rose-500/95 hover:bg-rose-400 border-2 border-[#0A0A0C] shadow-md cursor-ew-resize z-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300"
+                />
+
+                {/* Inset Right Edge 16:9 Resize Handle */}
+                <button
+                  type="button"
+                  aria-label="Resize pinned moment banner from right edge"
+                  onPointerDown={(e) => startMomentInteraction(e, "resize-r")}
+                  title="Drag right edge to resize 16:9 banner"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-16 rounded-full bg-rose-500/95 hover:bg-rose-400 border-2 border-[#0A0A0C] shadow-md cursor-ew-resize z-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300"
+                />
+
+                {/* Inset Bottom-Right Corner 16:9 Scale Handle */}
+                <button
+                  type="button"
+                  aria-label="Resize pinned moment banner 16:9 corner"
+                  onPointerDown={(e) => startMomentInteraction(e, "resize-br")}
+                  title="Drag corner to resize 16:9 banner"
+                  className="absolute right-3 bottom-3 w-8 h-8 rounded-[8px] bg-rose-500 hover:bg-rose-400 border-2 border-[#0A0A0C] shadow-lg cursor-nwse-resize z-30 flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300"
+                >
+                  <span className="w-2.5 h-2.5 border-r-2 border-b-2 border-white" aria-hidden="true" />
+                </button>
+              </div>
+            ) : null}
+
             {/* Magnetic Center Snap Guides */}
             <div
               aria-hidden="true"
@@ -1141,6 +1335,16 @@ export default function ScoreboardPreview() {
               accent="#f59e0b"
               dragging={tickerAction !== null}
               suffix={`TICKER W:${Math.round(runningTextConfig.pinnedWidth)} · ${runningTextConfig.fontSize}px`}
+            />
+          ) : null}
+
+          {isMomentPinnedHere ? (
+            <CoordBadge
+              x={momentConfig.pinnedX}
+              y={momentConfig.pinnedY}
+              accent="#f43f5e"
+              dragging={momentAction !== null}
+              suffix={`MOMENT ${Math.round(momentConfig.pinnedWidth)}×${pinnedMomentHeight}`}
             />
           ) : null}
         </div>
@@ -1206,6 +1410,11 @@ export default function ScoreboardPreview() {
               {isTickerPinnedHere ? (
                 <span className="block mt-2 text-amber-300">
                   Running Text is currently pinned to {activeShort} and will automatically switch back to Standalone OBS output.
+                </span>
+              ) : null}
+              {isMomentPinnedHere ? (
+                <span className="block mt-2 text-rose-300">
+                  Player Moment Banner is currently pinned to {activeShort} and will automatically switch back to Standalone OBS output.
                 </span>
               ) : null}
             </p>

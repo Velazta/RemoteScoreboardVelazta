@@ -5,12 +5,15 @@ import { createClient } from "@/lib/supabase/client";
 import { getMatchByObsToken } from "@/lib/supabase/scoreboardService";
 import { useScoreboardStore, type CustomElementState, type TeamState } from "@/store/useScoreboardStore";
 import { useRunningTextStore } from "@/store/useRunningTextStore";
+import { useMomentBannerStore } from "@/store/useMomentBannerStore";
 import { injectFontFace } from "@/lib/supabase/storage";
 import { ensureGoogleFontLink } from "@/lib/fonts";
 import { isValidPreviewSceneId } from "@/lib/sceneHelpers";
 import { resolveReceivedFlash } from "@/lib/runningTextHelpers";
+import { resolveReceivedMomentTrigger } from "@/lib/momentBannerHelpers";
 import type { PreviewScene } from "@/types/scene";
 import type { RunningTextConfig } from "@/types/runningText";
+import type { MomentBannerConfig } from "@/types/momentBanner";
 
 export function useScoreboardRealtime(obsToken: string) {
   const hydrateFromDatabase = useScoreboardStore((state) => state.hydrateFromDatabase);
@@ -89,6 +92,7 @@ export function useScoreboardRealtime(obsToken: string) {
       broadcastChannel.send({ type: "broadcast", event: "request-animation-config", payload: {} });
       broadcastChannel.send({ type: "broadcast", event: "request-scene-state", payload: {} });
       broadcastChannel.send({ type: "broadcast", event: "request-ticker-state", payload: {} });
+      broadcastChannel.send({ type: "broadcast", event: "request-moment-state", payload: {} });
     };
 
     const broadcastChannel = supabase
@@ -123,6 +127,22 @@ export function useScoreboardRealtime(obsToken: string) {
           useRunningTextStore.getState().setFlashMessage(resolved);
         }
       })
+      .on("broadcast", { event: "moment-state" }, ({ payload }) => {
+        if (payload && typeof payload === "object" && isMountedRef.current) {
+          useMomentBannerStore.getState().setConfig(payload as MomentBannerConfig);
+        }
+      })
+      .on("broadcast", { event: "moment-trigger" }, ({ payload }) => {
+        const resolved = resolveReceivedMomentTrigger(payload);
+        if (resolved && isMountedRef.current) {
+          useMomentBannerStore.getState().enqueueReceivedTrigger(resolved);
+        }
+      })
+      .on("broadcast", { event: "moment-stop" }, () => {
+        if (isMountedRef.current) {
+          useMomentBannerStore.getState().clearPlaybackOnly();
+        }
+      })
       .on("broadcast", { event: "team-state" }, ({ payload }) => {
         const next = payload as { team1?: TeamState; team2?: TeamState } | null;
         if (next && isMountedRef.current) {
@@ -153,8 +173,9 @@ export function useScoreboardRealtime(obsToken: string) {
             retryInterval = setInterval(() => {
               if (!isMountedRef.current) return;
               const tickerReady = useRunningTextStore.getState().hasHydratedState;
+              const momentReady = useMomentBannerStore.getState().hasHydratedState;
               const sceneReady = hasReceivedSceneStateRef.current;
-              if (tickerReady && sceneReady) {
+              if (tickerReady && sceneReady && momentReady) {
                 if (retryInterval) {
                   clearInterval(retryInterval);
                   retryInterval = null;
@@ -166,6 +187,9 @@ export function useScoreboardRealtime(obsToken: string) {
               }
               if (!tickerReady) {
                 broadcastChannel.send({ type: "broadcast", event: "request-ticker-state", payload: {} });
+              }
+              if (!momentReady) {
+                broadcastChannel.send({ type: "broadcast", event: "request-moment-state", payload: {} });
               }
             }, 2000);
           }

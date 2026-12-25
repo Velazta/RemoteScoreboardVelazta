@@ -1,9 +1,11 @@
 "use client";
 
-import React, { Suspense, use } from "react";
+import React, { Suspense, use, useEffect } from "react";
+import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { useScoreboardStore } from "@/store/useScoreboardStore";
 import { useRunningTextStore } from "@/store/useRunningTextStore";
+import { useMomentBannerStore } from "@/store/useMomentBannerStore";
 import { useScoreboardRealtime } from "@/hooks/useScoreboardRealtime";
 import { getTextFillStyle, getDropShadowFilter } from "@/lib/textStyleHelper";
 import { parseCounterValue } from "@/lib/scoreboardHelpers";
@@ -12,6 +14,11 @@ import type { PreviewSceneId } from "@/types/scene";
 import AnimatedScore from "@/components/dashboard/AnimatedScore";
 import AnimatedTeamName from "@/components/dashboard/AnimatedTeamName";
 import RunningTextBar from "@/components/dashboard/RunningTextBar";
+import { prewarmMomentObsEngine } from "@/components/remotion/preloadMomentAssets";
+
+const MomentPlayer = dynamic(() => import("@/components/remotion/MomentPlayer"), {
+  ssr: false,
+});
 
 // ---------------------------------------------------------------------------
 // OBS Overlay Page — /obs/[token]?scene=main|scene-2|scene-3
@@ -47,6 +54,9 @@ function ObsOverlayCanvas({ obsToken }: { obsToken: string }) {
   } = useScoreboardStore();
   const runningTextConfig = useRunningTextStore((s) => s.config);
   const runningTextFlash = useRunningTextStore((s) => s.flashMessage);
+  const momentConfig = useMomentBannerStore((s) => s.config);
+  const activeMomentTrigger = useMomentBannerStore((s) => s.activeTrigger);
+  const advanceMomentQueue = useMomentBannerStore((s) => s.advanceTriggerQueue);
 
   const targetScene = scenes.find((s) => s.id === sceneId);
   const isSceneVisible = targetScene
@@ -64,6 +74,21 @@ function ObsOverlayCanvas({ obsToken }: { obsToken: string }) {
 
   const isTickerPinnedHere = runningTextConfig.pinnedSceneId === sceneId;
   const isPinnedTickerVisible = isTickerPinnedHere && (isSceneVisible || Boolean(runningTextFlash));
+  const effectiveMomentScene =
+    activeMomentTrigger?.pinnedSceneId !== undefined
+      ? activeMomentTrigger.pinnedSceneId
+      : momentConfig.pinnedSceneId;
+  const isMomentPinnedHere = effectiveMomentScene === sceneId && activeMomentTrigger !== null;
+  const momentPinnedX = activeMomentTrigger?.pinnedX ?? momentConfig.pinnedX;
+  const momentPinnedY = activeMomentTrigger?.pinnedY ?? momentConfig.pinnedY;
+  const momentPinnedWidth = activeMomentTrigger?.pinnedWidth ?? momentConfig.pinnedWidth;
+
+  // Idle pre-warm Three.js + Remotion + 3D textures ONLY on the scene where Moment Banner is pinned
+  useEffect(() => {
+    if (momentConfig.pinnedSceneId === sceneId) {
+      prewarmMomentObsEngine();
+    }
+  }, [momentConfig.pinnedSceneId, sceneId]);
 
   const getStyle = (key: keyof typeof elements): React.CSSProperties => {
     const el = elements[key];
@@ -325,6 +350,28 @@ function ObsOverlayCanvas({ obsToken }: { obsToken: string }) {
             config={runningTextConfig}
             flashMessage={runningTextFlash}
             mode="obs-pinned"
+          />
+        </div>
+      ) : null}
+
+      {/* Pinned Player Moment Banner — exact 1920x1080 16:9 position & size synced 1:1 with Preview */}
+      {isMomentPinnedHere && activeMomentTrigger ? (
+        <div
+          className="absolute z-30 pointer-events-none"
+          style={{
+            left: `${(momentPinnedX / CANVAS_W) * 100}%`,
+            top: `${(momentPinnedY / CANVAS_H) * 100}%`,
+            width: `${(momentPinnedWidth / CANVAS_W) * 100}%`,
+            aspectRatio: "16 / 9",
+          }}
+        >
+          <MomentPlayer
+            key={activeMomentTrigger.triggerId}
+            templateId={activeMomentTrigger.templateId}
+            props={activeMomentTrigger.props}
+            lightweightMode={activeMomentTrigger.lightweightMode}
+            mode="obs"
+            onEnded={() => advanceMomentQueue(activeMomentTrigger.triggerId)}
           />
         </div>
       ) : null}

@@ -5,6 +5,14 @@ import nextTs from "eslint-config-next/typescript";
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+  // Three.js / React Three Fiber scenes inside ported Remotion 3D compositions mutate WebGL objects
+  // (camera, scene, CanvasTexture.needsUpdate, BufferAttribute) imperatively by design.
+  {
+    files: ["components/remotion/**/*.{ts,tsx}"],
+    rules: {
+      "react-hooks/immutability": "off",
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

@@ -120,6 +120,11 @@ export function getObsTickerUrl(origin: string, obsToken: string): string {
   return `${baseOrigin}/obs/ticker/${obsToken}`;
 }
 
+export function getObsMomentUrl(origin: string, obsToken: string): string {
+  const baseOrigin = origin.replace(/\/+$/, "");
+  return `${baseOrigin}/obs/moment/${obsToken}`;
+}
+
 function getStorageKey(matchId: string): string {
   return `velazta_preview_scenes_${matchId}`;
 }

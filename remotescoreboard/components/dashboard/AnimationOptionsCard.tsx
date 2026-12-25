@@ -19,13 +19,6 @@ const FOCUS_RING =
 const SAMPLE_TEAMS = ["VELLORA", "2GSWEET", "SADNESS", "ESPADA"];
 const SAMPLE_CUSTOM_TEXTS = ["MATCH 2", "GRANDFINAL", "KILLER", "SURVIVOR"];
 
-const TAG_STYLE: Record<string, string> = {
-  Originkit: "bg-cyan-950/70 text-cyan-300 border-cyan-500/30",
-  Classic: "bg-purple-950/70 text-purple-300 border-purple-500/30",
-  Esports: "bg-amber-950/70 text-amber-300 border-amber-500/30",
-  Clean: "bg-zinc-800 text-zinc-300 border-white/10",
-};
-
 const SPEED_OPTIONS: Array<{ id: AnimationSpeed; label: string; factor: string }> = [
   { id: "fast", label: "Fast", factor: "0.75x" },
   { id: "normal", label: "Normal", factor: "1.0x" },
@@ -34,7 +27,11 @@ const SPEED_OPTIONS: Array<{ id: AnimationSpeed; label: string; factor: string }
 
 type ChannelTab = "teamName" | "score" | "customText";
 
-export default function AnimationOptionsCard() {
+interface AnimationOptionsCardProps {
+  embedded?: boolean;
+}
+
+export default function AnimationOptionsCard({ embedded = false }: AnimationOptionsCardProps) {
   const animationConfig = useScoreboardStore((s) => s.animationConfig);
   const setAnimationConfig = useScoreboardStore((s) => s.setAnimationConfig);
   const nameFont = useScoreboardStore((s) => s.layout.nameFontFamily);
@@ -72,36 +69,8 @@ export default function AnimationOptionsCard() {
     triggerPreview("score");
   };
 
-  return (
-    <section
-      aria-label="Broadcast Animation Options"
-      className="flex flex-col w-full bg-[#161618] border border-white/10 rounded-[12px] overflow-hidden"
-    >
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 bg-[#1C1C20] border-b border-white/10">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <Sparkles className="w-5 h-5 text-purple-400 shrink-0" aria-hidden="true" />
-          <div className="min-w-0">
-            <h3 className="font-montserrat font-semibold text-base text-white uppercase tracking-wide">
-              Text &amp; Score Animation Engine
-            </h3>
-            <p className="text-xs text-zinc-400 font-poppins">
-              Gradient-safe broadcast presets (Originkit + Classic + Esports) synced live to OBS
-            </p>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setAnimationConfig(DEFAULT_ANIMATION_CONFIG)}
-          className={`min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] bg-[#242428] hover:bg-white/10 border border-white/10 text-xs font-poppins font-medium text-zinc-300 hover:text-white cursor-pointer transition-colors ${FOCUS_RING}`}
-        >
-          <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>Reset Presets</span>
-        </button>
-      </div>
-
-      <div className="p-5 sm:p-6 space-y-5 font-poppins">
+  const bodyContent = (
+    <div className="p-5 sm:p-6 space-y-5 font-poppins">
         {/* Live Interactive Preview Stage */}
         <div className="flex flex-col items-center justify-center p-6 rounded-[10px] bg-[#0E0E10] border border-white/10 gap-4 min-h-[140px]">
           <div className="w-full flex items-center justify-center min-h-[60px] px-2">
@@ -252,9 +221,9 @@ export default function AnimationOptionsCard() {
           })}
         </div>
 
-        {/* Preset Selection Grid */}
+        {/* Preset Selection Grid — Clean Centered Title-Only Cards */}
         {activeChannel === "score" ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
             {SCORE_ANIMATION_PRESETS.map((preset) => {
               const isSelected = animationConfig.score === preset.id;
               return (
@@ -263,33 +232,21 @@ export default function AnimationOptionsCard() {
                   type="button"
                   aria-pressed={isSelected}
                   onClick={() => handleSelectScorePreset(preset.id)}
-                  className={`flex flex-col items-start gap-2 p-4 rounded-[10px] border text-left cursor-pointer transition-[background-color,border-color,transform] duration-[140ms] active:scale-[0.98] ${
+                  className={`min-h-[48px] flex items-center justify-center px-3 py-3 rounded-[10px] border text-center cursor-pointer transition-[background-color,border-color,transform] duration-[140ms] active:scale-[0.98] ${
                     isSelected
                       ? "bg-purple-500/15 border-purple-400 text-white"
-                      : "bg-[#1C1C20] border-white/10 text-zinc-200 hover:bg-[#232328] hover:border-white/25"
+                      : "bg-[#1C1C20] border-white/10 text-zinc-300 hover:bg-[#232328] hover:border-white/25 hover:text-white"
                   } ${FOCUS_RING}`}
                 >
-                  <div className="flex items-center justify-between gap-2 w-full">
-                    <span className="font-montserrat font-semibold text-sm text-white">
-                      {preset.name}
-                    </span>
-                    <span
-                      className={`text-[10px] font-mono uppercase px-1.5 py-0.5 rounded border shrink-0 ${
-                        TAG_STYLE[preset.tag]
-                      }`}
-                    >
-                      {preset.tag}
-                    </span>
-                  </div>
-                  <p className="text-xs text-zinc-400 leading-relaxed">
-                    {preset.description}
-                  </p>
+                  <span className="font-montserrat font-bold text-xs uppercase tracking-wide leading-tight">
+                    {preset.name}
+                  </span>
                 </button>
               );
             })}
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
             {TEXT_ANIMATION_PRESETS.map((preset) => {
               const activePreset =
                 activeChannel === "teamName"
@@ -302,33 +259,52 @@ export default function AnimationOptionsCard() {
                   type="button"
                   aria-pressed={isSelected}
                   onClick={() => handleSelectTextPreset(activeChannel, preset.id)}
-                  className={`flex flex-col items-start gap-2 p-4 rounded-[10px] border text-left cursor-pointer transition-[background-color,border-color,transform] duration-[140ms] active:scale-[0.98] ${
+                  className={`min-h-[48px] flex items-center justify-center px-3 py-3 rounded-[10px] border text-center cursor-pointer transition-[background-color,border-color,transform] duration-[140ms] active:scale-[0.98] ${
                     isSelected
                       ? "bg-purple-500/15 border-purple-400 text-white"
-                      : "bg-[#1C1C20] border-white/10 text-zinc-200 hover:bg-[#232328] hover:border-white/25"
+                      : "bg-[#1C1C20] border-white/10 text-zinc-300 hover:bg-[#232328] hover:border-white/25 hover:text-white"
                   } ${FOCUS_RING}`}
                 >
-                  <div className="flex items-center justify-between gap-2 w-full">
-                    <span className="font-montserrat font-semibold text-sm text-white">
-                      {preset.name}
-                    </span>
-                    <span
-                      className={`text-[10px] font-mono uppercase px-1.5 py-0.5 rounded border shrink-0 ${
-                        TAG_STYLE[preset.tag]
-                      }`}
-                    >
-                      {preset.tag}
-                    </span>
-                  </div>
-                  <p className="text-xs text-zinc-400 leading-relaxed">
-                    {preset.description}
-                  </p>
+                  <span className="font-montserrat font-bold text-xs uppercase tracking-wide leading-tight">
+                    {preset.name}
+                  </span>
                 </button>
               );
             })}
           </div>
         )}
       </div>
+  );
+
+  if (embedded) {
+    return bodyContent;
+  }
+
+  return (
+    <section
+      aria-label="Broadcast Animation Options"
+      className="flex flex-col w-full bg-[#161618] border border-white/10 rounded-[12px] overflow-hidden"
+    >
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 bg-[#1C1C20] border-b border-white/10">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Sparkles className="w-5 h-5 text-purple-400 shrink-0" aria-hidden="true" />
+          <h3 className="font-montserrat font-semibold text-base text-white uppercase tracking-wide">
+            Text &amp; Score Animation Engine
+          </h3>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setAnimationConfig(DEFAULT_ANIMATION_CONFIG)}
+          className={`min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] bg-[#242428] hover:bg-white/10 border border-white/10 text-xs font-poppins font-medium text-zinc-300 hover:text-white cursor-pointer transition-colors ${FOCUS_RING}`}
+        >
+          <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>Reset Presets</span>
+        </button>
+      </div>
+
+      {bodyContent}
     </section>
   );
 }

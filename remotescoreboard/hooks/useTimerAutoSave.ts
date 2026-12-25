@@ -7,9 +7,24 @@ import { acquireObsChannel, type SharedObsChannelHandle } from "@/lib/supabase/r
 // Shares the single obs-channel via realtimeHub for zero-latency OBS sync.
 export function useTimerAutoSave() {
   const timer = useTimerStore((s) => s.timer);
+  const updateTimer = useTimerStore((s) => s.updateTimer);
   const obsToken = useScoreboardStore((s) => s.obsToken);
   const prevTimerRef = useRef(timer);
   const channelRef = useRef<SharedObsChannelHandle | null>(null);
+
+  // Authoritative dashboard countdown ticker (stays alive when Timer panel is collapsed or on another tab)
+  useEffect(() => {
+    if (!timer.isRunning) return;
+    const interval = setInterval(() => {
+      const current = useTimerStore.getState().timer;
+      if (current.remainingSeconds > 0) {
+        updateTimer({ remainingSeconds: current.remainingSeconds - 1 });
+      } else {
+        updateTimer({ isRunning: false });
+      }
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [timer.isRunning, updateTimer]);
 
   useEffect(() => {
     if (!obsToken) return;

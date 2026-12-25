@@ -35,9 +35,13 @@ const FOCUS_RING =
 
 interface RunningTextStudioCardProps {
   onRemove?: () => void;
+  embedded?: boolean;
 }
 
-export default function RunningTextStudioCard({ onRemove }: RunningTextStudioCardProps) {
+export default function RunningTextStudioCard({
+  onRemove,
+  embedded = false,
+}: RunningTextStudioCardProps) {
   const config = useRunningTextStore((s) => s.config);
   const flashMessage = useRunningTextStore((s) => s.flashMessage);
   const updateConfig = useRunningTextStore((s) => s.updateConfig);
@@ -89,76 +93,82 @@ export default function RunningTextStudioCard({ onRemove }: RunningTextStudioCar
   return (
     <section
       aria-label="Running Text Studio"
-      className="relative z-20 flex flex-col w-full rounded-[14px] border border-white/10 bg-[#161618]"
+      className={
+        embedded
+          ? "relative z-20 flex flex-col w-full"
+          : "relative z-20 flex flex-col w-full rounded-[14px] border border-white/10 bg-[#161618]"
+      }
     >
-      {/* Top Studio Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 rounded-t-[13px] bg-[#1C1C20] border-b border-white/10">
-        <div className="flex items-center gap-3 min-w-0">
-          <Monitor className="w-5 h-5 text-amber-400 shrink-0" aria-hidden="true" />
-          <div className="min-w-0">
-            <h3 className="font-montserrat font-semibold text-sm sm:text-base text-white tracking-wider uppercase">
-              Running Text Studio
-            </h3>
-            <p className="font-poppins text-xs text-zinc-400">
-              Live broadcast marquee ticker with standalone OBS source or scene pin
-            </p>
+      {/* Top Studio Header (hidden when rendered inside collapsible AdvancedFeaturePanel) */}
+      {!embedded ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 rounded-t-[13px] bg-[#1C1C20] border-b border-white/10">
+          <div className="flex items-center gap-3 min-w-0">
+            <Monitor className="w-5 h-5 text-amber-400 shrink-0" aria-hidden="true" />
+            <div className="min-w-0">
+              <h3 className="font-montserrat font-semibold text-sm sm:text-base text-white tracking-wider uppercase">
+                Running Text Studio
+              </h3>
+              <p className="font-poppins text-xs text-zinc-400">
+                Live broadcast marquee ticker with standalone OBS source or scene pin
+              </p>
+            </div>
           </div>
-        </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            type="button"
-            onClick={() => updateConfig({ isPlaying: !config.isPlaying })}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-[8px] bg-[#242428] hover:bg-white/10 border border-white/10 text-xs font-poppins font-medium text-zinc-100 cursor-pointer transition-colors ${FOCUS_RING}`}
-          >
-            {config.isPlaying ? (
-              <>
-                <Pause className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Pause</span>
-              </>
-            ) : (
-              <>
-                <Play className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Play</span>
-              </>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => updateConfig({ isVisible: !config.isVisible })}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-[8px] border text-xs font-poppins font-medium cursor-pointer transition-colors ${
-              config.isVisible
-                ? "bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/35 text-emerald-300"
-                : "bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/40 text-amber-300"
-            } ${FOCUS_RING}`}
-          >
-            {config.isVisible ? (
-              <>
-                <Eye className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Visible in OBS</span>
-              </>
-            ) : (
-              <>
-                <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Hidden in OBS</span>
-              </>
-            )}
-          </button>
-
-          {onRemove ? (
+          <div className="flex items-center gap-2 flex-wrap">
             <button
               type="button"
-              onClick={onRemove}
-              aria-label="Disable Running Text module"
-              title="Disable Running Text"
-              className={`p-2 rounded-[8px] bg-[#242428] hover:bg-red-500/15 border border-white/10 hover:border-red-500/40 text-zinc-400 hover:text-red-300 cursor-pointer transition-colors ${FOCUS_RING}`}
+              onClick={() => updateConfig({ isPlaying: !config.isPlaying })}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-[8px] bg-[#242428] hover:bg-white/10 border border-white/10 text-xs font-poppins font-medium text-zinc-100 cursor-pointer transition-colors ${FOCUS_RING}`}
             >
-              <Trash2 className="w-4 h-4" aria-hidden="true" />
+              {config.isPlaying ? (
+                <>
+                  <Pause className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Pause</span>
+                </>
+              ) : (
+                <>
+                  <Play className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Play</span>
+                </>
+              )}
             </button>
-          ) : null}
+
+            <button
+              type="button"
+              onClick={() => updateConfig({ isVisible: !config.isVisible })}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-[8px] border text-xs font-poppins font-medium cursor-pointer transition-colors ${
+                config.isVisible
+                  ? "bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/35 text-emerald-300"
+                  : "bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/40 text-amber-300"
+              } ${FOCUS_RING}`}
+            >
+              {config.isVisible ? (
+                <>
+                  <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Visible in OBS</span>
+                </>
+              ) : (
+                <>
+                  <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Hidden in OBS</span>
+                </>
+              )}
+            </button>
+
+            {onRemove ? (
+              <button
+                type="button"
+                onClick={onRemove}
+                aria-label="Disable Running Text module"
+                title="Disable Running Text"
+                className={`p-2 rounded-[8px] bg-[#242428] hover:bg-red-500/15 border border-white/10 hover:border-red-500/40 text-zinc-400 hover:text-red-300 cursor-pointer transition-colors ${FOCUS_RING}`}
+              >
+                <Trash2 className="w-4 h-4" aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
         </div>
-      </div>
+      ) : null}
 
       {/* Studio Body — Flat sections divided by hairline borders */}
       <div className="p-5 sm:p-6 space-y-7 font-poppins">
@@ -393,16 +403,11 @@ export default function RunningTextStudioCard({ onRemove }: RunningTextStudioCar
           </div>
         </div>
 
-        {/* 3. DISPLAY MODE */}
+        {/* 3. DISPLAY MODE — Clean Centered Title-Only Cards */}
         <div className="pt-6 border-t border-white/10 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-montserrat text-xs font-semibold uppercase tracking-widest text-zinc-300">
-              3. Display Mode
-            </span>
-            <span className="text-xs text-zinc-400">
-              Visual layer only. Preserves your font and fill colors.
-            </span>
-          </div>
+          <span className="block font-montserrat text-xs font-semibold uppercase tracking-widest text-zinc-300">
+            3. Display Mode
+          </span>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
             {RUNNING_TEXT_DISPLAY_MODES.map((mode) => {
@@ -413,22 +418,14 @@ export default function RunningTextStudioCard({ onRemove }: RunningTextStudioCar
                   type="button"
                   aria-pressed={isSelected}
                   onClick={() => updateConfig({ displayMode: mode.id })}
-                  className={`flex flex-col items-start gap-1 p-3.5 rounded-[10px] border text-left cursor-pointer transition-colors ${
+                  className={`min-h-[46px] flex items-center justify-center px-3 py-3 rounded-[10px] border text-center cursor-pointer transition-colors ${
                     isSelected
                       ? "bg-purple-500/15 border-purple-400/70 text-white"
-                      : "bg-[#202024] hover:bg-[#26262b] border-white/10 text-zinc-200"
+                      : "bg-[#202024] hover:bg-[#26262b] border-white/10 text-zinc-300 hover:text-white"
                   } ${FOCUS_RING}`}
                 >
-                  <div className="flex items-center justify-between gap-2 w-full">
-                    <span className="font-montserrat text-xs font-bold uppercase tracking-wide text-white">
-                      {mode.name}
-                    </span>
-                    <span className="px-1.5 py-0.5 rounded bg-white/10 font-mono text-[10px] text-zinc-300 shrink-0">
-                      {mode.tag}
-                    </span>
-                  </div>
-                  <span className="text-[11px] text-zinc-400 leading-snug">
-                    {mode.description}
+                  <span className="font-montserrat text-xs font-bold uppercase tracking-wide leading-tight">
+                    {mode.name}
                   </span>
                 </button>
               );

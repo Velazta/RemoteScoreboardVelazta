@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useRef, useSyncExternalStore } from "react";
+import React, { useState, useRef, useSyncExternalStore } from "react";
 import { Clock, Copy, Check, Play, Pause, RotateCcw, Plus, Volume2, Type, Trash2 } from "lucide-react";
 import { useTimerStore } from "@/store/useTimerStore";
 import { useScoreboardStore } from "@/store/useScoreboardStore";
@@ -12,11 +12,12 @@ import { formatTime } from "@/lib/scoreboardHelpers";
 
 interface TimerSettingCardProps {
   onRemove?: () => void;
+  embedded?: boolean;
 }
 
 const EMPTY_SUBSCRIBE = () => () => {};
 
-export default function TimerSettingCard({ onRemove }: TimerSettingCardProps) {
+export default function TimerSettingCard({ onRemove, embedded = false }: TimerSettingCardProps) {
   const { timer, updateTimer } = useTimerStore();
   const { obsToken } = useScoreboardStore();
   const [copied, setCopied] = useState(false);
@@ -28,20 +29,6 @@ export default function TimerSettingCard({ onRemove }: TimerSettingCardProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [editValue, setEditValue] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
-
-  // Timer countdown ticker in dashboard
-  useEffect(() => {
-    if (!timer.isRunning) return;
-    const interval = setInterval(() => {
-      const currentTimer = useTimerStore.getState().timer;
-      if (currentTimer.remainingSeconds > 0) {
-        updateTimer({ remainingSeconds: currentTimer.remainingSeconds - 1 });
-      } else {
-        updateTimer({ isRunning: false });
-      }
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [timer.isRunning, updateTimer]);
 
   // Always use obsToken for the timer URL so OBS uses the same realtime channel
   const timerObsUrl = obsToken ? `${origin}/obs/timer/${obsToken}` : `${origin}/obs/timer/loading...`;
@@ -107,27 +94,8 @@ export default function TimerSettingCard({ onRemove }: TimerSettingCardProps) {
     setTimeout(() => inputRef.current?.focus(), 50);
   };
 
-  return (
-    <div className="flex flex-col w-full bg-[#1A1A1A]/60 backdrop-blur-xl border border-white/10 rounded-[12px] p-6 shadow-lg space-y-6">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <Clock className="w-5 h-5 text-cyan-400 drop-shadow-[0_0_8px_rgba(6,182,212,0.8)]" />
-          <h3 className="font-montserrat font-medium text-lg text-white uppercase tracking-wider drop-shadow-[0_0_8px_rgba(255,255,255,0.6)]">
-            TIMER
-          </h3>
-        </div>
-        {onRemove && (
-          <button
-            onClick={onRemove}
-            className="p-2 rounded-[8px] bg-[#242424] hover:bg-red-500/20 border border-white/10 hover:border-red-500/40 text-zinc-400 hover:text-red-400 transition-[color,background-color,border-color,transform] duration-150 cursor-pointer"
-            title="Remove Timer"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
-        )}
-      </div>
-
-      <div className="space-y-5 font-poppins">
+  const bodyContent = (
+    <div className={embedded ? "p-5 sm:p-6 space-y-5 font-poppins" : "space-y-5 font-poppins"}>
         {/* TIMER BROWSER SOURCE LINK */}
         <div className="space-y-2">
           <div className="flex items-center gap-2">
@@ -285,6 +253,32 @@ export default function TimerSettingCard({ onRemove }: TimerSettingCardProps) {
           />
         </div>
       </div>
+  );
+
+  if (embedded) {
+    return bodyContent;
+  }
+
+  return (
+    <div className="flex flex-col w-full bg-[#1A1A1A]/60 backdrop-blur-xl border border-white/10 rounded-[12px] p-6 shadow-lg space-y-6">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <Clock className="w-5 h-5 text-cyan-400 drop-shadow-[0_0_8px_rgba(6,182,212,0.8)]" />
+          <h3 className="font-montserrat font-medium text-lg text-white uppercase tracking-wider drop-shadow-[0_0_8px_rgba(255,255,255,0.6)]">
+            TIMER
+          </h3>
+        </div>
+        {onRemove && (
+          <button
+            onClick={onRemove}
+            className="p-2 rounded-[8px] bg-[#242424] hover:bg-red-500/20 border border-white/10 hover:border-red-500/40 text-zinc-400 hover:text-red-400 transition-[color,background-color,border-color,transform] duration-150 cursor-pointer"
+            title="Remove Timer"
+          >
+            <Trash2 className="w-4 h-4" />
+          </button>
+        )}
+      </div>
+      {bodyContent}
     </div>
   );
 }
