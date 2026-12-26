@@ -7,6 +7,14 @@ import { DaggerPopOverlay } from "./DaggerPopOverlay";
 import { DaggerPopKatanaOverlay } from "./KatanaParry/DaggerPopKatanaOverlay";
 import { SenterSavingOverlay } from "./SenterSaving/SenterSavingOverlay";
 import { SavingMomentOverlay } from "./SavingMoment/SavingMomentOverlay";
+import { OceanMomentBannerOverlay } from "./OceanMomentBanner/OceanMomentBannerOverlay";
+import { BlueMomentBannerOverlay } from "./BlueMomentBanner/BlueMomentBannerOverlay";
+
+const VIDEO_EXT_RE = /\.(webm|mp4|mov)(\?.*)?$/i;
+
+function resolveBackdropImageSrc(avatarSrc: string): string {
+  return VIDEO_EXT_RE.test(avatarSrc) ? "/remotion/player.png" : avatarSrc;
+}
 
 export type MomentCompositionInputProps = {
   templateId: MomentTemplateId;
@@ -130,6 +138,56 @@ export const MomentCompositionSwitch: React.FC<MomentCompositionInputProps> = ({
           accentSecondary={props.accentSecondary}
           enableAlphaOut={props.enableAlphaOut}
           debugBg={debugBg}
+        />
+      );
+
+    case "ocean-moment":
+      return (
+        <OceanMomentBannerOverlay
+          firstText={props.firstText}
+          secondText={props.secondText}
+          playerName={props.playerName}
+          textScrollMode={props.oceanScrollMode}
+          highlightFirstLetter={props.highlightFirstLetter}
+          characterSrc={props.playerAvatarSrc}
+          characterMediaType="auto"
+          characterScale={props.playerAvatarScale}
+          characterOffsetX={props.playerAvatarOffsetX}
+          characterOffsetY={props.playerAvatarOffsetY}
+          characterRotation={props.playerAvatarRotation}
+          backgroundImageSrc={resolveBackdropImageSrc(props.playerAvatarSrc)}
+          backgroundImageOpacity={0.16}
+          oceanPrimary="#109AE8"
+          oceanBright="#3FD5FF"
+          ribbonYellow="#FFE600"
+          nameplateBlue="#084285"
+          enableAlphaOut={props.enableAlphaOut}
+          debugBg={debugBg}
+        />
+      );
+
+    case "blue-moment":
+      return (
+        <BlueMomentBannerOverlay
+          leftText={props.firstText}
+          rightText={props.secondText}
+          playerName={props.playerName}
+          characterSrc={props.playerAvatarSrc}
+          characterMediaType="auto"
+          characterScale={props.playerAvatarScale}
+          characterOffsetX={props.playerAvatarOffsetX}
+          characterOffsetY={props.playerAvatarOffsetY}
+          characterRotation={props.playerAvatarRotation}
+          backgroundImageSrc={resolveBackdropImageSrc(props.playerAvatarSrc)}
+          backgroundImageOpacity={0.28}
+          textPerspectiveDeg={34}
+          preEntryStyle={props.bluePreEntryStyle}
+          accentPrimary="#2563EB"
+          accentSecondary="#38BDF8"
+          accentViolet="#7C3AED"
+          enableAlphaOut={props.enableAlphaOut}
+          debugBg={debugBg}
+          skipPreEntry={lightweightMode}
         />
       );
   }

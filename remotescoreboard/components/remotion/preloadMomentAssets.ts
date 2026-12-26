@@ -138,7 +138,11 @@ export function preloadMomentTemplateAssets(
   options?: { includeShield?: boolean; includeKillerVideo?: boolean }
 ): void {
   if (props.playerAvatarSrc) {
-    preloadImageUrl(props.playerAvatarSrc);
+    if (/\.(webm|mp4|mov)(\?.*)?$/i.test(props.playerAvatarSrc)) {
+      preloadVideoUrl(props.playerAvatarSrc);
+    } else {
+      preloadImageUrl(props.playerAvatarSrc);
+    }
   }
   if (options?.includeKillerVideo && props.killerVideoSrc) {
     preloadVideoUrl(props.killerVideoSrc);

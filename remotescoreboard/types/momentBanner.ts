@@ -5,7 +5,12 @@ export type MomentTemplateId =
   | "dagger-pop"
   | "katana-parry"
   | "senter-saving"
-  | "saving-moment";
+  | "saving-moment"
+  | "ocean-moment"
+  | "blue-moment";
+
+export type OceanTextScrollMode = "letter-reel" | "word-reel" | "horizontal-push";
+export type BluePreEntryStyle = "star-flare" | "clutch-slash" | "none";
 
 export interface MomentTemplateMeta {
   id: MomentTemplateId;
@@ -19,6 +24,11 @@ export interface MomentTemplateMeta {
   hasKillCount: boolean;
   hasTopTag: boolean;
   hasShield: boolean;
+  hasSubLabel: boolean;
+  hasSplitTexts: boolean;
+  hasOceanScrollMode: boolean;
+  hasBluePreEntryStyle: boolean;
+  supportsCharacterVideo: boolean;
 }
 
 export interface KillerVideoPreset {
@@ -30,6 +40,11 @@ export interface KillerVideoPreset {
 export interface MomentTemplateProps {
   popupText: string;
   topTag: string;
+  firstText: string;
+  secondText: string;
+  oceanScrollMode: OceanTextScrollMode;
+  highlightFirstLetter: boolean;
+  bluePreEntryStyle: BluePreEntryStyle;
   killCountText: string;
   killLabelText: string;
   playerName: string;

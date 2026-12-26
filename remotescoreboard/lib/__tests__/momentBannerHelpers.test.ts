@@ -11,13 +11,15 @@ import { resolveRemotionAsset } from "@/components/remotion/resolveRemotionAsset
 import { getObsMomentUrl } from "@/lib/sceneHelpers";
 
 describe("momentBannerHelpers", () => {
-  it("exposes all 5 separate templates and all 9 alpha WebM killer presets", () => {
+  it("exposes all 7 separate templates and all 9 alpha WebM killer presets", () => {
     expect(MOMENT_TEMPLATES.map((t) => t.id)).toEqual([
       "killer-clutch-4k",
       "dagger-pop",
       "katana-parry",
       "senter-saving",
       "saving-moment",
+      "ocean-moment",
+      "blue-moment",
     ]);
     expect(KILLER_VIDEO_PRESETS).toHaveLength(9);
     for (const k of KILLER_VIDEO_PRESETS) {
@@ -95,5 +97,37 @@ describe("momentBannerHelpers", () => {
     const lightRange = getMomentPlaybackFrameRange("saving-moment", true);
     expect(lightRange.startFrame).toBe(46);
     expect(lightRange.playbackDurationMs).toBeLessThan(fullRange.playbackDurationMs);
+
+    const oceanRange = getMomentPlaybackFrameRange("ocean-moment", false);
+    expect(oceanRange.durationInFrames).toBe(390);
+    const blueRange = getMomentPlaybackFrameRange("blue-moment", false);
+    expect(blueRange.durationInFrames).toBe(390);
+  });
+
+  it("normalizes Ocean Moment and Blue Moment split-text and style options cleanly", () => {
+    const clean = normalizeMomentBannerConfig({
+      activeTemplateId: "ocean-moment",
+      templates: {
+        "ocean-moment": {
+          firstText: "TRIPLE",
+          secondText: "KILL",
+          oceanScrollMode: "word-reel",
+          highlightFirstLetter: false,
+        },
+        "blue-moment": {
+          firstText: "CLUTCH",
+          secondText: "ACE",
+          bluePreEntryStyle: "clutch-slash",
+        },
+      },
+    });
+    expect(clean.activeTemplateId).toBe("ocean-moment");
+    expect(clean.templates["ocean-moment"].firstText).toBe("TRIPLE");
+    expect(clean.templates["ocean-moment"].secondText).toBe("KILL");
+    expect(clean.templates["ocean-moment"].oceanScrollMode).toBe("word-reel");
+    expect(clean.templates["ocean-moment"].highlightFirstLetter).toBe(false);
+    expect(clean.templates["blue-moment"].firstText).toBe("CLUTCH");
+    expect(clean.templates["blue-moment"].secondText).toBe("ACE");
+    expect(clean.templates["blue-moment"].bluePreEntryStyle).toBe("clutch-slash");
   });
 });

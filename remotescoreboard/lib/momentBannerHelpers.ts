@@ -1,4 +1,5 @@
 import type {
+  BluePreEntryStyle,
   KillerVideoPreset,
   MomentBannerConfig,
   MomentPlayerPreset,
@@ -6,6 +7,7 @@ import type {
   MomentTemplateMeta,
   MomentTemplateProps,
   MomentTriggerPayload,
+  OceanTextScrollMode,
 } from "@/types/momentBanner";
 import { isValidPreviewSceneId } from "@/lib/sceneHelpers";
 
@@ -27,6 +29,11 @@ export const MOMENT_TEMPLATES: readonly MomentTemplateMeta[] = [
     hasKillCount: true,
     hasTopTag: true,
     hasShield: false,
+    hasSubLabel: true,
+    hasSplitTexts: false,
+    hasOceanScrollMode: false,
+    hasBluePreEntryStyle: false,
+    supportsCharacterVideo: false,
   },
   {
     id: "dagger-pop",
@@ -40,6 +47,11 @@ export const MOMENT_TEMPLATES: readonly MomentTemplateMeta[] = [
     hasKillCount: false,
     hasTopTag: false,
     hasShield: false,
+    hasSubLabel: true,
+    hasSplitTexts: false,
+    hasOceanScrollMode: false,
+    hasBluePreEntryStyle: false,
+    supportsCharacterVideo: false,
   },
   {
     id: "katana-parry",
@@ -53,6 +65,11 @@ export const MOMENT_TEMPLATES: readonly MomentTemplateMeta[] = [
     hasKillCount: false,
     hasTopTag: true,
     hasShield: false,
+    hasSubLabel: true,
+    hasSplitTexts: false,
+    hasOceanScrollMode: false,
+    hasBluePreEntryStyle: false,
+    supportsCharacterVideo: false,
   },
   {
     id: "senter-saving",
@@ -66,6 +83,11 @@ export const MOMENT_TEMPLATES: readonly MomentTemplateMeta[] = [
     hasKillCount: false,
     hasTopTag: true,
     hasShield: false,
+    hasSubLabel: true,
+    hasSplitTexts: false,
+    hasOceanScrollMode: false,
+    hasBluePreEntryStyle: false,
+    supportsCharacterVideo: false,
   },
   {
     id: "saving-moment",
@@ -79,6 +101,47 @@ export const MOMENT_TEMPLATES: readonly MomentTemplateMeta[] = [
     hasKillCount: false,
     hasTopTag: true,
     hasShield: true,
+    hasSubLabel: true,
+    hasSplitTexts: false,
+    hasOceanScrollMode: false,
+    hasBluePreEntryStyle: false,
+    supportsCharacterVideo: false,
+  },
+  {
+    id: "ocean-moment",
+    name: "Ocean Moment",
+    tag: "Kinetic Wave",
+    description: "Hydro caustic ocean card -> kinetic scrolling title -> hero cutout & yellow nameplate.",
+    durationInFrames: 390,
+    fps: 60,
+    bannerStartFrame: 0,
+    hasKillerVideo: false,
+    hasKillCount: false,
+    hasTopTag: false,
+    hasShield: false,
+    hasSubLabel: false,
+    hasSplitTexts: true,
+    hasOceanScrollMode: true,
+    hasBluePreEntryStyle: false,
+    supportsCharacterVideo: true,
+  },
+  {
+    id: "blue-moment",
+    name: "Blue Moment",
+    tag: "3D Cryo Flare",
+    description: "3D volumetric flare intro -> cryo crystal wing strip -> split perspective title & hero.",
+    durationInFrames: 390,
+    fps: 60,
+    bannerStartFrame: 38,
+    hasKillerVideo: false,
+    hasKillCount: false,
+    hasTopTag: false,
+    hasShield: false,
+    hasSubLabel: false,
+    hasSplitTexts: true,
+    hasOceanScrollMode: false,
+    hasBluePreEntryStyle: true,
+    supportsCharacterVideo: true,
   },
 ];
 
@@ -109,6 +172,11 @@ export const MOMENT_ACCENT_PRESETS: ReadonlyArray<{
 const BASE_TEMPLATE_PROPS: MomentTemplateProps = {
   popupText: "KILLER CLUTCH",
   topTag: "4K ALERT",
+  firstText: "FOUR",
+  secondText: "KILL",
+  oceanScrollMode: "letter-reel",
+  highlightFirstLetter: true,
+  bluePreEntryStyle: "star-flare",
   killCountText: "4",
   killLabelText: "KILLS",
   playerName: "VELAZTA",
@@ -157,6 +225,25 @@ export const DEFAULT_TEMPLATE_PROPS: Record<MomentTemplateId, MomentTemplateProp
     popupText: "SAVING MOMENT",
     topTag: "CLUTCH SAVE",
   },
+  "ocean-moment": {
+    ...BASE_TEMPLATE_PROPS,
+    firstText: "FOUR",
+    secondText: "KILL",
+    playerName: "VELAZTA",
+    oceanScrollMode: "letter-reel",
+    highlightFirstLetter: true,
+    accentPrimary: "#109AE8",
+    accentSecondary: "#3FD5FF",
+  },
+  "blue-moment": {
+    ...BASE_TEMPLATE_PROPS,
+    firstText: "FOUR",
+    secondText: "KILL",
+    playerName: "VELAZTA",
+    bluePreEntryStyle: "star-flare",
+    accentPrimary: "#2563EB",
+    accentSecondary: "#38BDF8",
+  },
 };
 
 export const DEFAULT_MOMENT_BANNER_CONFIG: MomentBannerConfig = {
@@ -173,6 +260,8 @@ export const DEFAULT_MOMENT_BANNER_CONFIG: MomentBannerConfig = {
     "katana-parry": { ...DEFAULT_TEMPLATE_PROPS["katana-parry"] },
     "senter-saving": { ...DEFAULT_TEMPLATE_PROPS["senter-saving"] },
     "saving-moment": { ...DEFAULT_TEMPLATE_PROPS["saving-moment"] },
+    "ocean-moment": { ...DEFAULT_TEMPLATE_PROPS["ocean-moment"] },
+    "blue-moment": { ...DEFAULT_TEMPLATE_PROPS["blue-moment"] },
   },
   savedPlayers: [],
 };
@@ -199,6 +288,18 @@ function sanitizeColor(val: unknown, fallback: string): string {
   return fallback;
 }
 
+const VALID_OCEAN_SCROLL_MODES = new Set<OceanTextScrollMode>([
+  "letter-reel",
+  "word-reel",
+  "horizontal-push",
+]);
+
+const VALID_BLUE_PRE_ENTRY_STYLES = new Set<BluePreEntryStyle>([
+  "star-flare",
+  "clutch-slash",
+  "none",
+]);
+
 export function normalizeTemplateProps(
   templateId: MomentTemplateId,
   raw: unknown
@@ -211,6 +312,22 @@ export function normalizeTemplateProps(
   return {
     popupText: typeof r.popupText === "string" ? r.popupText.slice(0, 40) : defaults.popupText,
     topTag: typeof r.topTag === "string" ? r.topTag.slice(0, 32) : defaults.topTag,
+    firstText: typeof r.firstText === "string" ? r.firstText.slice(0, 20) : defaults.firstText,
+    secondText: typeof r.secondText === "string" ? r.secondText.slice(0, 20) : defaults.secondText,
+    oceanScrollMode:
+      typeof r.oceanScrollMode === "string" &&
+      VALID_OCEAN_SCROLL_MODES.has(r.oceanScrollMode as OceanTextScrollMode)
+        ? (r.oceanScrollMode as OceanTextScrollMode)
+        : defaults.oceanScrollMode,
+    highlightFirstLetter:
+      typeof r.highlightFirstLetter === "boolean"
+        ? r.highlightFirstLetter
+        : defaults.highlightFirstLetter,
+    bluePreEntryStyle:
+      typeof r.bluePreEntryStyle === "string" &&
+      VALID_BLUE_PRE_ENTRY_STYLES.has(r.bluePreEntryStyle as BluePreEntryStyle)
+        ? (r.bluePreEntryStyle as BluePreEntryStyle)
+        : defaults.bluePreEntryStyle,
     killCountText:
       typeof r.killCountText === "string" ? r.killCountText.slice(0, 8) : defaults.killCountText,
     killLabelText:
@@ -289,6 +406,8 @@ export function normalizeMomentBannerConfig(raw: unknown): MomentBannerConfig {
         "katana-parry": { ...DEFAULT_TEMPLATE_PROPS["katana-parry"] },
         "senter-saving": { ...DEFAULT_TEMPLATE_PROPS["senter-saving"] },
         "saving-moment": { ...DEFAULT_TEMPLATE_PROPS["saving-moment"] },
+        "ocean-moment": { ...DEFAULT_TEMPLATE_PROPS["ocean-moment"] },
+        "blue-moment": { ...DEFAULT_TEMPLATE_PROPS["blue-moment"] },
       },
       savedPlayers: [],
     };
@@ -316,6 +435,8 @@ export function normalizeMomentBannerConfig(raw: unknown): MomentBannerConfig {
       "katana-parry": normalizeTemplateProps("katana-parry", rawTemplates["katana-parry"]),
       "senter-saving": normalizeTemplateProps("senter-saving", rawTemplates["senter-saving"]),
       "saving-moment": normalizeTemplateProps("saving-moment", rawTemplates["saving-moment"]),
+      "ocean-moment": normalizeTemplateProps("ocean-moment", rawTemplates["ocean-moment"]),
+      "blue-moment": normalizeTemplateProps("blue-moment", rawTemplates["blue-moment"]),
     },
     savedPlayers: normalizeSavedPlayers(r.savedPlayers),
   };

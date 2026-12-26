@@ -39,14 +39,56 @@ function getBoxGeometries(
   templateId: MomentTemplateId,
   props: MomentTemplateProps
 ): BoxGeometry[] {
+  const avatarScale = clamp(props.playerAvatarScale, 0.4, 2.5);
+
+  if (templateId === "ocean-moment") {
+    const avatarW = 495 * avatarScale;
+    const avatarH = 540 * avatarScale;
+    return [
+      {
+        target: "avatar",
+        label: "Hero Character",
+        accent: "#38bdf8",
+        cx: 411 + props.playerAvatarOffsetX,
+        cy: 760 + props.playerAvatarOffsetY - avatarH / 2,
+        w: avatarW,
+        h: avatarH,
+        scale: props.playerAvatarScale,
+        offsetX: props.playerAvatarOffsetX,
+        offsetY: props.playerAvatarOffsetY,
+        rotation: props.playerAvatarRotation,
+      },
+    ];
+  }
+
+  if (templateId === "blue-moment") {
+    const avatarW = 540 * 1.07 * avatarScale;
+    const avatarH = 550 * 1.07 * avatarScale;
+    return [
+      {
+        target: "avatar",
+        label: "Hero Character",
+        accent: "#38bdf8",
+        cx: 960 + props.playerAvatarOffsetX,
+        cy: 838 + props.playerAvatarOffsetY - avatarH / 2,
+        w: avatarW,
+        h: avatarH,
+        scale: props.playerAvatarScale,
+        offsetX: props.playerAvatarOffsetX,
+        offsetY: props.playerAvatarOffsetY,
+        rotation: props.playerAvatarRotation,
+      },
+    ];
+  }
+
   const isKiller4K = templateId === "killer-clutch-4k";
 
   const avatarBase = isKiller4K
     ? { left: 733, top: 302, w: 344, h: 356 }
     : { left: 534, top: 358, w: 294, h: 340 };
 
-  const avatarW = avatarBase.w * clamp(props.playerAvatarScale, 0.4, 2.5);
-  const avatarH = avatarBase.h * clamp(props.playerAvatarScale, 0.4, 2.5);
+  const avatarW = avatarBase.w * avatarScale;
+  const avatarH = avatarBase.h * avatarScale;
   const avatarBox: BoxGeometry = {
     target: "avatar",
     label: "Player Avatar",
